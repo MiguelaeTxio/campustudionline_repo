@@ -238,6 +238,21 @@ MIDDLEWARE = [
     "core.middleware.HtmxMiddleware",
 ]
 
+# [HITO 6 - S033] Bug real confirmado por ejecucion (reproduccion en caliente
+# del aviso de limite de 6 copias de estudio, reportado como "no visto" desde
+# S029): sin este mapeo, Django usa el tag por defecto 'error' para
+# messages.error(), pero Bootstrap (usado en templates/base.html) no define
+# ninguna clase '.alert-error' -- solo '.alert-danger'. El <div> con el
+# mensaje se renderiza en el DOM con el texto correcto, pero SIN ningun color
+# de fondo ni borde, practicamente invisible sobre la pagina. info/success/
+# warning ya coincidian con las clases de Bootstrap y nunca fallaron -- solo
+# 'error' estaba roto, y afecta a TODO messages.error() de toda la
+# plataforma, no solo a esta pantalla.
+from django.contrib.messages import constants as message_constants
+MESSAGE_TAGS = {
+    message_constants.ERROR: 'danger',
+}
+
 ROOT_URLCONF = "core.urls"
 
 TEMPLATES = [
