@@ -5,7 +5,7 @@ CampuStudiOnline es una plataforma web de e-learning diseñada para centralizar 
 ---
 ## 2. Arquitectura Técnica y Estructural del Proyecto
 ### 2.1. Entorno de Ejecución
-*   **Entorno virtual:** campus_pa_env_py3.10
+*   **Entorno virtual:** campus_pa_env_py3.12 (migrado desde campus_pa_env_py3.10 en S032 -- Python 3.10 alcanza fin de vida el 4/10/2026)
 *   **Ruta local:** /c/Users/numme/Downloads/DirectorioDescargasPVR/
 *   **Ruta Pythonanywhere:** /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/ (corregido 2026-07-24: la prosa decía `/home/MiguelAeTxio/CampuStudiOnline/`, sin `PROJECTS/`, en contradicción con `SESSION_VARIABLES.md` y con la ruta absoluta real usada en `academic_structure/management/commands/import_uma_data.py`; se confirma como correcta la ruta con `PROJECTS/`)
 *   **Usuario y ruta Pythonanywhere:** MiguelAeTxio@ssh.pythonanywhere.com:CampuStudiOnline/

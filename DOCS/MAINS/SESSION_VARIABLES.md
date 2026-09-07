@@ -14,7 +14,7 @@
 - **CAMPUSTUDIONLINE_GITHUB_REPO**: https://github.com/MiguelaeTxio/campustudionline_repo.git
 - **LOCAL_SWAP**: SWAP/
 - **LOCAL_VENV**: "C:/Users/numme/Documents/AvanzadoPython/Proyecto Fin de Curso Python Avanzado/campustudionline/"
-- **SERVER_VENV**: campus_pa_env_py3.10
+- **SERVER_VENV**: campus_pa_env_py3.12
 - **SFTP_CONNECTION**: MiguelAeTxio@ssh.pythonanywhere.com:PROJECTS/CampuStudiOnline
 - **DB_NAME**: MiguelAeTxio$campustudi
 - **GENERAL_MASTER_DOC_PATH**: /home/MiguelAeTxio/SYSTEM_DOCS/GENERAL_MASTER_DOCUMENT.md

@@ -3,7 +3,7 @@
 # Mantiene el worker vivo aunque el código Python falle.
 
 PROJECT_DIR="/home/MiguelAeTxio/PROJECTS/CampuStudiOnline"
-VENV_ACTIVATE="/home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.10/bin/activate"
+VENV_ACTIVATE="/home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.12/bin/activate"
 
 cd "$PROJECT_DIR"
 source "$VENV_ACTIVATE"
