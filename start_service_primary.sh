@@ -3,7 +3,7 @@
 # Incluye gestión de zombies para evitar duplicidad de workers al reiniciar.
 
 PROJECT_DIR="/home/MiguelAeTxio/PROJECTS/CampuStudiOnline"
-VENV_BIN="/home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.10/bin"
+VENV_BIN="/home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.12/bin"
 
 cd "$PROJECT_DIR" || { echo "ERROR: Directorio no encontrado"; exit 1; }
 
