@@ -27,8 +27,20 @@ con motor sintetico y examen real con distractores generados por Gemini
 estimacion via tope de tiempo del Art. 12.2 UGR (4h), verificado con datos
 reales de los 82 sub-arquetipos, ante la perdida de la fuente real (seccion
 de evaluacion de las guias docentes, descartada por diseno del scraper --
-ver "RESULTADO DE S032").
-**FECHA DE ULTIMA ACTUALIZACION:** 2026-08-06 (S032)
+ver "RESULTADO DE S032"). **A partir de S032, cambio de fase explicito por
+decision de Miguel Angel: la secuencia de PASOs numerados queda en pausa
+(PASO 8 no cancelado, solo pospuesto) y la siguiente sesion entra en
+busqueda activa de bugs contra produccion real, empezando por la vida de
+las evaluaciones (expiracion/purga) y las cuotas (copias de estudio,
+generacion por IA) -- ver el detalle con pistas concretas en "HOJA DE RUTA
+AL REANUDAR H06" mas abajo.** Entorno migrado en S032 de Python 3.10 a
+3.12 (fin de vida de 3.10 el 4/10/2026), venv `campus_pa_env_py3.12`,
+`google-genai` 1.55.0->2.8.0 con techo `<3.0.0` -- migracion verificada de
+extremo a extremo en produccion real, sin flecos sueltos (ver "RESULTADO
+DE S032" para el detalle completo, incluida una incidencia real de
+`requirements.txt` desincronizado por `git reset --hard` que se corrigio
+en el mismo cierre).
+**FECHA DE ULTIMA ACTUALIZACION:** 2026-09-07 (S032)
 **NOTA:** el estado de seguimiento del hito (EN PROGRESO / PAUSADO) vive
 exclusivamente en `CAMPUSTUDIONLINE_ANNEX_ROUTER.md`. Este anexo no lo declara,
 conforme a la regla de oro 1 del PCH. La linea que antes decia
@@ -737,48 +749,69 @@ correctos en ambos casos antes de pedir la recarga manual):
 ### HOJA DE RUTA AL REANUDAR H06 -- EN ESTE ORDEN
 
 Reescrita por completo en S032 (cierre de sesion), sustituyendo integramente
-la version anterior ("HOJA DE RUTA AL REANUDAR H06" de S031, ver mas arriba
-en este mismo anexo para el historial completo del PASO 6 y anteriores, no
-se pierde nada, solo se deja de repetir aqui). **No queda ningun paso
-pendiente anterior al PASO 8. La sesion siguiente arranca directamente en
-el PASO 8.**
+la version anterior. **Cambio de enfoque explicito decidido por Miguel
+Angel al cerrar S032: la proxima sesion NO continua la secuencia de PASOs
+numerados -- entra en una fase de busqueda activa de bugs, ejecutando
+contra produccion real, centrada primero en la vida de las evaluaciones
+(creacion, expiracion, purga) y en las cuotas (copias de estudio, limites
+de generacion). El PASO 8 (decidir apertura a usuarios reales) queda en
+pausa, no cancelado -- se retoma cuando esta fase de bugs de cierre por
+tranquilidad suficiente.**
 
-PASO 6 -- Selector de dificultad UG/Endurecido -- CERRADO DEL TODO EN S031,
-CON VERIFICACION REAL COMPLETA (motor sintetico + examen real con Gemini
-generando distractores reales). Ver "RESULTADO DE S031" mas arriba para el
-detalle completo.
+**PUNTO DE ENTRADA REAL DE LA PROXIMA SESION -- dos frentes ya identificados
+con pistas concretas, no partir de cero:**
 
-PASO 7 -- Densidad de items -- CERRADO EN S032 por estimacion via tope de
-tiempo del Art. 12.2 UGR (4h/14.400s), ante la perdida de la fuente real
-(seccion de evaluacion de las guias docentes, descartada por diseno del
-scraper -- ver "RESULTADO DE S032" mas arriba para el detalle completo).
-Verificado con datos reales de los 82 sub-arquetipos: ninguno excede el
-tope, margen minimo real de 40 min en el caso mas ajustado
-(`SUB-HUM-ANTH`). Criterio fijado para futuras ampliaciones de items:
-volver a verificar contra este mismo calculo antes de aplicarlas.
+1. **Vida de las evaluaciones.** Beat dispara periodicamente
+   `orchestrator.tasks.purge_and_penalize_corrections` y
+   `orchestrator.tasks.expire_untaken_assessments` (ver DEUDA TECNICA
+   HEREDADA DE S024 mas abajo, "Dos tareas periodicas fantasma" -- release
+   pendiente de confirmar si siguen siendo fantasma o si ya tienen efecto
+   real tras los cambios de sesiones posteriores). Verificar contra
+   produccion real: que le pasa a un `Exam` no entregado cuando expira, que
+   le pasa a una `ContentCopy`/`ExamSubmission` cuando se purga, y si las
+   penalizaciones que aplica `purge_and_penalize_corrections` son las que
+   UGR/el selector Endurecido esperan.
+2. **Cuotas.** El limite de 6 copias de estudio
+   (`ContentCopy.objects.filter(user=...).count() >= 6` en
+   `contents/study_room_views.py:114`) tiene un aviso reportado por Miguel
+   Angel como "no visto" desde S029, **nunca reproducido en caliente**
+   (ver DEUDA TECNICA mas abajo, punto "-1"). El usuario `CampuStudiOnline`
+   (id=1) esta ahora mismo justo en el limite (6/6) tras las copias creadas
+   en S032 para las pruebas de la hijastra de Miguel Angel -- **punto de
+   partida ideal para reproducirlo de verdad sin tener que forzar nada**:
+   intentar crear una septima copia con ese mismo usuario y mirar el log en
+   caliente. Revisar tambien si hay cuotas equivalentes en generacion de
+   examenes via IA (`assessment_v2/services/quotas.py`, `QuotaService`) con
+   el mismo patron de aviso silencioso.
 
-PASO 8 -- **PUNTO DE ENTRADA REAL DE LA PROXIMA SESION.** Decidir apertura
-a usuarios reales
-Sin cambios en S032. Nota heredada de S031: la plataforma ya tiene usuarios
-reales generando copias de estudio por su cuenta (confirmado visualmente
-por Miguel Angel, capturas del panel de admin con usuarias reales como
-`miriam_` creando contenido) -- relevante para este paso cuando se retome,
-aunque la decision formal de apertura sigue sin tomarse.
+**No se retoma PASO 7 ni anteriores -- todos CERRADOS, ver "RESULTADO DE
+S032" y "RESULTADO DE S031" mas arriba para el detalle completo de cada
+uno.**
+
+**Pendiente aparte, mencionado por Miguel Angel al cerrar S032, para cuando
+se retome la prueba con su hijastra (no bloquea la fase de bugs):**
+generar contenido real o sintetico para `Lengua Moderna Maior Chino:
+Superior 1`/`Avanzado 2`, que sigue sin ningun `ContentMaterial` propio en
+toda la plataforma -- la copia de S032 para Chino Maior se hizo reutilizando
+material de otra asignatura (`Idioma Moderno Avanzado I: Chino`).
 
 **Fuera de esta hoja de ruta, deuda tecnica que no bloquea nada de lo
 anterior pero sigue abierta (ver seccion "DEUDA TECNICA ABIERTA" mas abajo
-para el detalle completo, mas lo anadido en S031):** `send_unified_notification`
-roto en `_send_exam_failure_notification`; dos fallos preexistentes de push
-(VAPID UserSub 23, WNS UserSub 14); aviso de limite de 6 copias de estudio
-pendiente de reproducir en caliente; nombre de archivo sin extension real
-en `verify_and_store()` de `media_library/services.py`. **Nuevo en S031:**
-el paso "Recargar la web app" de `deploy.yml` fallo de forma transitoria
-dos veces en esta misma sesion por timeout (trafico alto real en
-PythonAnywhere, confirmado por Miguel Angel, no un fallo de codigo) --
-resuelto ambas veces con recarga manual desde el panel; si se repite con
-frecuencia en sesiones futuras, podria valer la pena subir el `--max-time`
-del curl de ese paso o anadir un reintento automatico, pero no se toca
-ahora sin mas datos de frecuencia real.
+para el detalle completo):** `send_unified_notification` roto en
+`_send_exam_failure_notification`; dos fallos preexistentes de push (VAPID
+UserSub 23, WNS UserSub 14); nombre de archivo sin extension real en
+`verify_and_store()` de `media_library/services.py`; `OSError: write error`
+recurrente en `logs/error.log` desde el 4 de septiembre, sin investigar,
+no relacionado con la migracion de S032; `start_worker_safe.sh` parece
+huerfano (no referenciado por ninguna Always-on Task activa ni por
+`deploy.yml`), corregido por consistencia en S032 pero pendiente decidir
+si se borra; timeout transitorio del paso "Recargar la web app" de
+`deploy.yml`, visto ya 3 veces en total entre S031 y S032, sin frecuencia
+suficiente todavia para actuar. **Nuevo en S032:** posible mejora de
+rendimiento/coste migrando el modelo de texto `gemini-3.5-flash` (sigue
+GA, sin fecha de apagado, comprobado online) a alguna de las tres
+generaciones mas nuevas ya disponibles (3.6/3.7/3.8 Flash) -- no es
+mantenimiento urgente, es una mejora opcional pendiente de decision.
 
 ---
 ---
@@ -1123,3 +1156,4 @@ S022  2026-05-25  Implementacion cierre 17/17 archivos exam_take.html (22 widget
 S023  2026-05-26  Auditoria TLA + Certificacion        11 incidencias: 9 resueltas, 2 cerradas. ITIN_DOC certificado V06DOC_LEVELS. Modo Occidentalizacion (ja/ar/el). Selector rango verificado. Fase Implementacion CERTIFICADA. collectstatic ejecutado.
 S024  2026-07-27  Pipeline E2E VERIFICADO (ARCH_SCI)   7 defectos corregidos, ninguno detectable por lectura: additionalProperties en el schema (ff562bb), 2 NameError en generate_exam_task (7504fd9), filtro 'split' inexistente (5c78a00), URL de entrega con prefijo erroneo (4f72fce), cadena JS partida que anulaba todo el script (5656bce), clave fantasma en el informe (7e8b3f9). Cada uno tapaba al siguiente. Los seis puntos (a-f) cerrados para ARCH_SCI ejecutando, no leyendo. Desvio: caida total de produccion por manifiesto de estaticos ausente + 3 correcciones del pipeline de despliegue. Pendiente: 5 arquetipos, W-TXT-CLOZE, ITIN_DOC, japones.
 S025  2026-07-28  Pipeline E2E VERIFICADO (ARCH_LANG)  7 defectos corregidos, todos transversales y ninguno detectable por lectura: ContentSchema no declaraba cloze_options ni source_text (4198780), desajuste de corchetes en gap_id que daba 0 en todo cloze (4198780), pairs.items() sobre lista que tumbaba la correccion entera (b62a460), W-MIX-MATCH con las dos columnas vacias (b62a460), correct_answer como letra penalizando aciertos (4b483da), RBT-CANON recogido como texto pese a pintarse como radios (aa9cda2). Defecto de validez detectado por Miguel Angel probando: solucion siempre en primera posicion, 12/12 huecos en dos examenes; barajado en servidor con semilla estable (27bd6ca). Los seis puntos (a-f) cerrados para ARCH_LANG con el examen 720f08c6, nota 0.7333. Incidencia: 2 despliegues fallidos por cuota de Actions agotada con el repo en privado; y desacople real del reinicio de workers en deploy.yml, que nunca fue efectivo por el success() implicito (99a10b3). Criterio fijado: manda la UGR; lo que endurezca por encima va a selector UG/Endurecido. Pendiente: 4 arquetipos, source_text, SD_LIST, CLO-OPEN y japones sin copia.
+S032  2026-09-07  PASO 7 cerrado + migracion Python 3.12  PASO 7 (densidad de items): sin normativa UGR general aplicable, cerrado por estimacion via tope de 4h (Art. 12.2), verificado contra los 82 sub-arquetipos, ninguno excede, margen minimo 40 min (SUB-HUM-ANTH). Preparacion de pruebas reales con asignaturas de 4o de Lenguas Modernas (Italiano Maior, Chino Minor, Chino Maior): 3 copias de estudio creadas reutilizando material de asignaturas afines ya cargado, sin tocar nada existente; Chino Maior sigue sin material propio, pendiente. Migracion completa de entorno a Python 3.12 (fin de vida de 3.10 el 4/10/2026): venv campus_pa_env_py3.12 recreado desde cero tras un primer intento fallido por cuota de disco agotada (limpieza de 4 venvs huerfanos de otros proyectos, con autorizacion explicita, libero >1.8GB); google-genai 1.55.0->2.8.0 con techo <3.0.0 en requirements.in por aviso oficial de AFC de Google (no aplica, el proyecto no usa function calling); deploy.yml y los tres scripts de arranque de Celery (start_service_primary.sh, start_service_heavy.sh, start_worker_safe.sh -- este ultimo aparentemente huerfano) corregidos; las dos Always-on Tasks recreadas (IDs 182748/209547 -> 270447/270448, propagado a deploy.yml y SESSION_VARIABLES.md) y verificadas en produccion real por log (ruta del venv nuevo visible literalmente en el warning de arranque de Celery de la 270448). Incidencia real encontrada en el propio repaso final: el requirements.txt recompilado en el servidor fue pisado tres veces por el git reset --hard de los deploys posteriores porque nunca se comiteo -- lo instalado en el venv nunca se vio afectado, pero el candado del repo llevaba varios commits desincronizado; corregido comiteando directamente desde el servidor. gemini-3.5-flash comprobado online: sigue GA, sin fecha de apagado, no se ha migrado el nombre del modelo esta sesion, solo la libreria.
