@@ -67,7 +67,7 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             NEW_HEAD=$(git rev-parse HEAD)
-            source /home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.10/bin/activate
+            source /home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.12/bin/activate
             echo "--- migrate ---"
             python -m dotenv run python manage.py migrate --noinput
             echo "--- collectstatic ---"
