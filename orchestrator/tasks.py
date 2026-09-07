@@ -136,6 +136,39 @@ def _purge_zombie_tasks():
         logger.error(f"Error purga zombies: {e}")
 
 
+# [HITO 6 - S033] Fuente de verdad real para la caducidad de examenes.
+# ------------------------------------------------------------------
+# Hasta esta tarea, el estado EXPIRED_UNTAKEN de Exam.STATUS_CHOICES nunca
+# se escribia en ningun sitio del codigo (confirmado por grep real sobre
+# todo el repositorio, S033): un Exam READY con expiration_date pasada se
+# quedaba para siempre en READY, con el campo status mintiendo. El sistema
+# lo compensaba con dos lazy-checks puntuales, ambos verificados como
+# correctos y que se MANTIENEN como defensa en profundidad, no se retiran:
+#   - QuotaService.check_exam_eligibility (assessment_v2/services/quotas.py):
+#     penalizacion semanal via Q(status='EXPIRED_UNTAKEN') | Q(status='READY',
+#     expiration_date__lt=now).
+#   - navigation_builder._build_copies_section (contents/services/
+#     navigation_builder.py): exclude(Q(status='READY') &
+#     Q(expiration_date__lte=now)) para no listarlo al usuario.
+#   - ExamTakeView.get_queryset y ExamSubmitView.post (assessment_v2/views.py):
+#     bloquean acceso y entrega comprobando expiration_date directamente.
+# Es decir: no habia bug de seguridad ni de UX -- el alumno nunca pudo ver
+# ni tocar un examen caducado -- pero el estado real de la BD nunca se
+# corregia. Esta tarea hace que status sea, por fin, la fuente de verdad.
+@shared_task
+def expire_untaken_assessments():
+    try:
+        now = timezone.now()
+        actualizados = Exam.objects.filter(
+            status='READY',
+            expiration_date__lt=now
+        ).update(status='EXPIRED_UNTAKEN', updated_at=now)
+        if actualizados:
+            logger.info(f"expire_untaken_assessments: {actualizados} examen(es) transicionado(s) READY -> EXPIRED_UNTAKEN.")
+    except Exception as e:
+        logger.error(f"Error en expire_untaken_assessments: {e}")
+
+
 # [HITO 38 punto 6] FUSION SEGURA DE media_assets
 # ------------------------------------------------------------------
 # Defecto documentado en el anexo de H38: `db_item.content['media_assets']

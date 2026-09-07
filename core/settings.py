@@ -158,6 +158,8 @@ CELERY_TASK_ROUTES = {
     'orchestrator.tasks.refine_pending_ai_items_task': {'queue': 'high_priority'},
     'orchestrator.tasks.generate_full_course_task': {'queue': 'content_automation'},
     'orchestrator.tasks.global_orchestrator_task': {'queue': 'default'},
+    # [HITO 6 - S033] Limpieza ligera, sin urgencia -- cola 'default' (Pesado).
+    'orchestrator.tasks.expire_untaken_assessments': {'queue': 'default'},
 }
 
 # --- reCAPTCHA Configuration ---
@@ -403,6 +405,15 @@ CELERY_BEAT_SCHEDULE = {
     'run-global-orchestrator-every-5-minutes': {
         'task': 'orchestrator.tasks.global_orchestrator_task',
         'schedule': crontab(minute='*/5'),
+        'options': {'queue': 'default'},
+    },
+    # [HITO 6 - S033] Hasta esta tarea, EXPIRED_UNTAKEN nunca se escribia --
+    # el estado real vivia solo en lazy-checks puntuales de QuotaService y
+    # navigation_builder (ver anexo H06, "HOJA DE RUTA AL REANUDAR H06").
+    # minute=30 para no competir con check-scheduled-reminders-hourly (:00).
+    'expire-untaken-assessments-hourly': {
+        'task': 'orchestrator.tasks.expire_untaken_assessments',
+        'schedule': crontab(minute=30),
         'options': {'queue': 'default'},
     },
 }
