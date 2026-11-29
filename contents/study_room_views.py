@@ -112,14 +112,12 @@ def create_content_copy(request, pk, subject_pk=None):
     if subject_pk:
         subject_context = get_object_or_404(Subject, pk=subject_pk)
 
-    if ContentCopy.objects.filter(user=request.user).count() >= 6:
-        messages.error(request, "Has alcanzado el límite de 6 copias de estudio. Por favor, elimina alguna para poder crear una nueva.")
-        return redirect(original_content.get_absolute_url())
-
     if not original_content.is_public and original_content.creator != request.user:
         messages.error(request, "No tienes permiso para crear una copia de este contenido.")
         return redirect(original_content.get_absolute_url())
-    
+
+    # [S034] La copia ya existente se comprueba ANTES que el límite: con 6/6
+    # el límite impedía incluso volver a abrir una copia propia.
     existing_copy = ContentCopy.objects.filter(
         original_content=original_content,
         user=request.user,
@@ -129,7 +127,11 @@ def create_content_copy(request, pk, subject_pk=None):
     if existing_copy:
         messages.info(request, "Ya tienes una copia de este contenido para esta asignatura. Redirigiendo a tu Sala de Estudio.")
         return redirect("study_room:edit_copy", pk=existing_copy.pk)
-    
+
+    if ContentCopy.objects.filter(user=request.user).count() >= 6:
+        messages.error(request, "Has alcanzado el límite de 6 copias de estudio. Por favor, elimina alguna para poder crear una nueva.")
+        return redirect(original_content.get_absolute_url())
+
     link_to_original = reverse("contents:content_detail", kwargs={"pk": original_content.pk})
     watermark_html = f"""<div class="watermark alert alert-info mb-4"><p><strong>Contenido Original:</strong> {original_content.title}</p><p><strong>Autor:</strong> {original_content.creator.username}</p><p><strong>Fecha de creación:</strong> {original_content.created_at.strftime('%d/%m/%Y')}</p><p><a href="{link_to_original}" class="alert-link">Ver contenido original</a></p></div>"""
     _, markdown_body = parse_yaml_front_matter(original_content.get_full_markdown_content())
@@ -183,12 +185,21 @@ def edit_copy(request, pk):
     # [REHABILITADO HITO 6] Telemetría de Evaluación V2 para el Dashboard de UI
     latest_exam = Exam.objects.filter(content_copy=content_copy).order_by('-created_at').first()
     quota_status = QuotaService.get_quota_details(request.user)
+    # [S034] Un READY con la caducidad ya pasada (hasta la pasada horaria de
+    # expire_untaken_assessments) mostraba «Realizar evaluación» y llevaba a
+    # un 404: ExamTakeView ya lo excluye por expiration_date.
+    is_latest_exam_takeable = bool(
+        latest_exam and latest_exam.status == 'READY'
+        and latest_exam.expiration_date
+        and latest_exam.expiration_date > timezone.now()
+    )
 
     context = {
         'content_copy': content_copy,
         'annotations': db_annotations,
         'annotation_config': json.dumps(annotation_config),
         'latest_exam': latest_exam,
+        'is_latest_exam_takeable': is_latest_exam_takeable,
         'quota_status': quota_status,
     }
     return render(request, "contents/study_room/edit_copy.html", context)

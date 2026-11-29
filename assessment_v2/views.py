@@ -2,7 +2,7 @@
 from django.shortcuts import render, redirect, get_object_or_404
 from django.views.generic import View, DetailView
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import JsonResponse
+from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.contrib import messages
 from django.db import transaction
@@ -30,20 +30,28 @@ class ExamCreateView(LoginRequiredMixin, View):
 
     def get(self, request):
         content_id = request.GET.get('content_id')
+        copy_id = request.GET.get('copy_id')
         context = {}
-        if content_id:
+        content_copy = None
+        if copy_id:
+            # [S034] La copia concreta viaja en el formulario: un mismo
+            # material puede tener varias copias (una por asignatura).
+            content_copy = get_object_or_404(ContentCopy, id=copy_id, user=request.user)
+            content = content_copy.original_content
+        elif content_id:
             try:
                 content = ContentMaterial.objects.get(id=content_id)
             except (ContentMaterial.DoesNotExist, ValueError):
-                copy = get_object_or_404(ContentCopy, id=content_id, user=request.user)
-                content = copy.original_content
-            
+                content_copy = get_object_or_404(ContentCopy, id=content_id, user=request.user)
+                content = content_copy.original_content
+        if copy_id or content_id:
             # Use the centralized utility to get a clean, filtered TOC
             # Usa la utilidad centralizada para obtener un TOC limpio y filtrado
             toc = extract_toc_from_markdown(content.markdown_content, filter_metadata=True)
             
             context.update({
                 'content_material': content,
+                'content_copy': content_copy,
                 'toc': toc,
             })
         return render(request, self.template_name, context)
@@ -53,7 +61,22 @@ class ExamCreateView(LoginRequiredMixin, View):
         # Valida las cuotas antes de consumir recursos de la API
         allowed, reason = QuotaService.check_exam_eligibility(request.user)
         content = get_object_or_404(ContentMaterial, id=request.POST.get('content_id'))
-        content_copy = get_object_or_404(ContentCopy, user=request.user, original_content=content)
+        # [S034] get_object_or_404(user, original_content) reventaba con
+        # MultipleObjectsReturned (500) si el alumno tenía dos copias del
+        # mismo material en asignaturas distintas (unique_together lo
+        # permite). Se usa la copia concreta del formulario; sin ella, la
+        # más reciente.
+        copy_id = request.POST.get('copy_id')
+        if copy_id:
+            content_copy = get_object_or_404(
+                ContentCopy, id=copy_id, user=request.user,
+                original_content=content)
+        else:
+            content_copy = ContentCopy.objects.filter(
+                user=request.user, original_content=content
+            ).order_by('-created_at').first()
+            if content_copy is None:
+                raise Http404("No tienes una copia de estudio de este contenido.")
 
         if not allowed:
             messages.error(request, f"Límite: {reason}")
