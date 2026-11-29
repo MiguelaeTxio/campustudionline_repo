@@ -1,0 +1,3 @@
+remote_path=/home/MiguelAeTxio/SWAP/CampuStudiOnline_001.txt
+tail_lines=0
+nonce=s034-1

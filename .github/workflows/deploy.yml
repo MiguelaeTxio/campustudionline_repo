@@ -35,6 +35,8 @@ on:
     # despliega.
     paths-ignore:
       - 'DOCS/SESSION/BITACORAS/**'
+      # S034: las peticiones del relevo (file_fetch.yml) no despliegan.
+      - '.github/relay/**'
   # S034: relanzamiento manual. Un commit vacío no dispara el despliegue
   # (el filtro de rutas no ve archivos cambiados) y hacía falta relanzar
   # un despliegue que GitHub no llegó a arrancar por la facturación.

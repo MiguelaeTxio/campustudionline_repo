@@ -1,0 +1,120 @@
+# /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/.github/workflows/file_fetch.yml
+name: Relevo de solo lectura (PythonAnywhere -> Drive) — CampuStudiOnline
+
+# S034 (H06), com-actions-relay. Trae un archivo de SWAP o un log del
+# servidor al modelo SIN sftp manual de Miguel Ángel y SIN comitear el
+# contenido a git: el resultado se sube a la carpeta de Drive
+# "EnterpriseBot - Intercambio Claude" con el script y la credencial
+# OAuth ya configurados de EnterpriseBot en el mismo servidor
+# (.github/scripts/drive_upload.py de su checkout). Decisión de Miguel
+# Ángel (S034): solución temporal, una sola carpeta de Drive para todos
+# los proyectos.
+#
+# Disparo: el modelo no tiene token de la API de GitHub en las sesiones
+# por aplicación, así que el relevo se pide con un push que solo toca
+# .github/relay/request.txt (deploy.yml lo ignora). Formato, una clave
+# por línea:
+#   remote_path=/home/MiguelAeTxio/SWAP/CampuStudiOnline_001.txt
+#   tail_lines=0
+#   nonce=<cualquier valor nuevo, para repetir la misma petición>
+# El contenido de request.txt es solo una ruta, nunca datos. También
+# admite workflow_dispatch con los mismos campos.
+#
+# Clave SSH: la de despliegue (PA_SSH_PRIVATE_KEY), mismo usuario de
+# PythonAnywhere. Temporal por decisión de Miguel Ángel; el comando
+# remoto solo lee (tail/cat) y sube, nunca escribe en el proyecto.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/relay/request.txt'
+  workflow_dispatch:
+    inputs:
+      remote_path:
+        description: "Ruta absoluta en el servidor (SWAP o /var/log)"
+        required: true
+        type: string
+      tail_lines:
+        description: "Últimas N líneas; 0 = archivo completo"
+        required: false
+        default: "0"
+        type: string
+
+env:
+  DRIVE_FOLDER_ID: "1SSHSY2FHt-7eN17Wgza2Qcybs-ij6to0"
+  EB_ROOT: "/home/MiguelAeTxio/PROJECTS/EnterpriseBot"
+  EB_VENV: "/home/MiguelAeTxio/.virtualenvs/EnterpriseBot_venv_py312"
+
+concurrency:
+  group: campustudionline-file-readonly-fetch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Leer la petición
+        id: req
+        env:
+          IN_PATH: ${{ inputs.remote_path }}
+          IN_TAIL: ${{ inputs.tail_lines }}
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RP="$IN_PATH"; TL="${IN_TAIL:-0}"
+          else
+            RP=$(grep -E '^remote_path=' .github/relay/request.txt | head -1 | cut -d= -f2-)
+            TL=$(grep -E '^tail_lines=' .github/relay/request.txt | head -1 | cut -d= -f2-)
+            TL="${TL:-0}"
+          fi
+          # Solo SWAP y logs: nunca código, .env ni credenciales.
+          case "$RP" in
+            /home/MiguelAeTxio/SWAP/*|/var/log/*) ;;
+            *) echo "::error title=file_fetch::ruta no permitida: $RP"; exit 1;;
+          esac
+          case "$RP" in *..*|*\'*|*\"*|*\ *|*\;*|*\$*|*\`*)
+            echo "::error title=file_fetch::ruta con caracteres no permitidos"; exit 1;;
+          esac
+          case "$TL" in ''|*[!0-9]*)
+            echo "::error title=file_fetch::tail_lines no numérico"; exit 1;;
+          esac
+          echo "remote_path=$RP" >> "$GITHUB_OUTPUT"
+          echo "tail_lines=$TL" >> "$GITHUB_OUTPUT"
+          echo "Petición: $RP (tail_lines=$TL)"
+
+      - name: Preparar clave SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.PA_SSH_PRIVATE_KEY }}" > ~/.ssh/pa_key
+          chmod 600 ~/.ssh/pa_key
+          ssh-keyscan -H ssh.pythonanywhere.com >> ~/.ssh/known_hosts
+
+      - name: Subir el archivo a Drive desde el servidor
+        env:
+          REMOTE_PATH: ${{ steps.req.outputs.remote_path }}
+          TAIL_LINES: ${{ steps.req.outputs.tail_lines }}
+        run: |
+          set +e
+          DRIVE_NAME="$(basename "$REMOTE_PATH")_${{ github.run_id }}"
+          TMP="/home/MiguelAeTxio/SWAP/csol_fetch_${{ github.run_id }}.txt"
+          ssh -i ~/.ssh/pa_key MiguelAeTxio@ssh.pythonanywhere.com \
+            "set -e; test -f '$REMOTE_PATH'; cd '${{ env.EB_ROOT }}'; source '${{ env.EB_VENV }}/bin/activate'; export PYTHONPATH='${{ env.EB_ROOT }}'; TARGET='$REMOTE_PATH'; if [ '$TAIL_LINES' != '0' ]; then TARGET='$TMP'; tail -n '$TAIL_LINES' '$REMOTE_PATH' > \"\$TARGET\"; fi; python -m dotenv run python3 .github/scripts/drive_upload.py \"\$TARGET\" '$DRIVE_NAME' '${{ env.DRIVE_FOLDER_ID }}'; rm -f '$TMP'" \
+            > /tmp/result.txt 2>&1
+          RC=$?
+          grep -v -i "pythonanywhere\|^$" /tmp/result.txt | tail -20
+          echo "EXIT=$RC"
+          echo "DRIVE_NAME=$DRIVE_NAME"
+          if [ $RC -ne 0 ]; then
+            echo "::error title=file_fetch::ssh salió con $RC: $(tail -3 /tmp/result.txt | tr '\n' ' ')"
+          fi
+          exit $RC
+
+      - name: Limpiar clave SSH
+        if: always()
+        run: rm -f ~/.ssh/pa_key
