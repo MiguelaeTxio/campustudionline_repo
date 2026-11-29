@@ -758,6 +758,12 @@ de generacion). El PASO 8 (decidir apertura a usuarios reales) queda en
 pausa, no cancelado -- se retoma cuando esta fase de bugs de cierre por
 tranquilidad suficiente.**
 
+**Nota de S033 (29/11/2026):** esta sesion no toco H06 -- se dedico por
+completo a migrar la plataforma al modelo de sesiones por tarea (ver
+`DOCS/MAINS/CAMPUSTUDIONLINE_ANNEX_ROUTER.md`, vigente desde S033). La
+hoja de ruta de abajo sigue intacta y es el punto de entrada real de la
+sesion siguiente, sin cambios respecto a lo decidido al cerrar S032.
+
 **PUNTO DE ENTRADA REAL DE LA PROXIMA SESION -- dos frentes ya identificados
 con pistas concretas, no partir de cero:**
 
