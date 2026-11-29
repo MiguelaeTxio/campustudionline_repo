@@ -30,6 +30,11 @@ name: Deploy CampuStudiOnline to PythonAnywhere
 on:
   push:
     branches: [main]
+    # S033: las bitácoras de sesión no despliegan (se actualizan a menudo
+    # y no son código). Un push que toca además otros archivos sí
+    # despliega.
+    paths-ignore:
+      - 'DOCS/SESSION/BITACORAS/**'
 
 jobs:
   deploy:

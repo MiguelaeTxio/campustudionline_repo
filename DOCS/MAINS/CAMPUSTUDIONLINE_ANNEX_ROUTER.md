@@ -5,27 +5,27 @@
 
 ## 1. Función
 
-Este archivo es la **única fuente de verdad** sobre qué hito está
-`EN PROGRESO`. `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md` es puramente
-descriptivo e invariable (salvo adición de hito nuevo) y **nunca**
-menciona estados de hito — esa responsabilidad es exclusiva de este
-archivo.
+**Modelo de trabajo vigente desde S033 (29/11/2026), decisión de Miguel
+Ángel: sesiones por tarea, no por hito.** Ya no hay un hito «EN
+PROGRESO»: todos los hitos están abiertos y cada sesión trabaja en una
+tarea (y sus tareas relacionadas), que puede caer en uno o varios
+hitos, o ser transversal al proyecto (sin hito — ver sección 4). Varias
+sesiones pueden estar abiertas a la vez (las antiguas «invasoras»).
 
-**Creado 2026-07-24**, migrando el proyecto del sistema de tres
-estados que tenía hasta ahora (`EN PROGRESO`/`PAUSADO`/`COMPLETADO`,
-mencionados directamente en el master document) al mismo sistema
-binario que usa EnterpriseBot: solo `EN PROGRESO` y `PAUSADO` son
-estados reales de seguimiento. Los hitos ya terminados no llevan
-ninguna marca de estado — su propia existencia en la tabla, con
-anexo cerrado, basta; nunca se etiquetan como "COMPLETADO" en ningún
-sitio del sistema.
+Este archivo es ahora:
 
-Cumple dos funciones inseparables:
+1. **El índice de hitos** (tabla de abajo): qué anexo corresponde a
+   cada hito. `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md` sigue siendo la
+   descripción de cada hito.
+2. **El puntero a las sesiones abiertas:** las sesiones abiertas son
+   las bitácoras de `DOCS/SESSION/BITACORAS/` (una por sesión, ver su
+   `README.md`). La carpeta es la «bitácora general»: no hay un
+   archivo compartido que editen todas, para que dos sesiones a la
+   vez no choquen en git.
 
-1. **Enrutamiento:** identifica qué anexo leer según el hito EN
-   PROGRESO de la tabla de abajo.
-2. **Cambio de hito:** al cambiar el hito EN PROGRESO, se edita este
-   mismo archivo (mover el marcador) — ver `nfs-campustudionline-pch`.
+Al arrancar, cada sesión clasifica su tarea en el hito que le toca;
+cada tarea relacionada que surja, en el suyo (existente o nuevo, ver
+sección 5), aunque sea distinto del de la tarea inicial.
 
 ---
 
@@ -38,7 +38,7 @@ Cumple dos funciones inseparables:
 | H03 | Ecosistema de Salas de Chat Globales y Contextuales | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V03.md` |
 | H04 | Gestión Avanzada de Cuentas de Usuario | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V04.md` |
 | H05 | Mantenimiento y Mejoras Generales | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V05.md` |
-| **H06** | **Sistema de Autoevaluaciones con IA** | **`CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V06.md`** ← EN PROGRESO |
+| H06 | Sistema de Autoevaluaciones con IA | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V06.md` |
 | H07 | Mejoras de Usabilidad y Feedback de Usuario | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V07.md` |
 | H08 | Estandarización de Imagen Corporativa en Emails | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V08.md` |
 | H10 | Depuración: Sistema de Notificaciones Push | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V10.md` |
@@ -75,36 +75,47 @@ original — no se renumera, se respeta tal cual estaba.
 
 ---
 
-## 3. Resultado Actual
+## 3. Histórico del modelo anterior (hito EN PROGRESO, hasta S032)
 
-**Hito EN PROGRESO:** H06 — Sistema de Autoevaluaciones con IA →
-`CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V06.md`. Reactivado en S028
-(2026-07-31): H38 quedó cerrado en S027 con sus siete puntos
-verificados en producción, el bloqueo sobre ARCH_HEALTH desapareció,
-y Miguel Ángel confirmó explícitamente la reanudación. La hoja de
-ruta de reanudación, redactada en S026, no se ha tocado — sigue siendo
-la ley suprema tal cual quedó escrita.
+Solo como registro: desde S033 no hay hito EN PROGRESO (ver sección 1).
+Este sistema binario `EN PROGRESO`/`PAUSADO` fue en sí mismo una
+migración, hecha el 2026-07-24, de un sistema de tres estados anterior
+(`EN PROGRESO`/`PAUSADO`/`COMPLETADO`, mencionados directamente en el
+master document); los hitos ya terminados nunca llevaron ninguna marca
+de estado — su propia existencia en la tabla, con anexo cerrado,
+bastaba.
 
-H38 queda sin marca de estado: los siete puntos de su hoja de ruta
-están cerrados y verificados con datos reales de producción, no hay
-trabajo pendiente propio del hito. No se anota "COMPLETADO" (ver
-directriz 6) — la ausencia de marca es la convención del sistema para
-hitos terminados.
+**Último hito EN PROGRESO (hasta el cierre de S032):** H06 — Sistema de
+Autoevaluaciones con IA → `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V06.md`.
+Reactivado en S028 (2026-07-31): H38 quedó cerrado en S027 con sus
+siete puntos verificados en producción, el bloqueo sobre ARCH_HEALTH
+desapareció, y Miguel Ángel confirmó explícitamente la reanudación. La
+hoja de ruta de reanudación, redactada en S026, llegó sin tocar hasta
+S032, cuyo cierre reescribió la hoja de ruta por completo: cambio de
+fase explícito (fin de la secuencia de PASOs numerados, entrada en
+búsqueda activa de bugs contra producción real) — ver el propio anexo
+V06, "HOJA DE RUTA AL REANUDAR H06", para el detalle completo.
 
-**Hitos PAUSADO:**
+H38 quedó sin marca de estado: sus siete puntos de hoja de ruta
+cerrados y verificados con datos reales de producción, sin trabajo
+pendiente propio del hito.
+
+**Hitos PAUSADO al cierre de S032:**
 
 - H39 — Motor de Refinamiento por IA para Ítems PENDING_AI_ANALYSIS —
   hito nuevo creado en S029 (no heredado de la migración de 2026-07-24).
-  El motor en sí ya está construido y verificado end-to-end en producción
-  (trabajo real hecho como desvío durante una sesión de H06, al
-  desbloquear su PASO 4) — el anexo documenta ese trabajo ya hecho y dos
-  puntos de hoja de ruta pendientes: verificación E2E con examen generado
-  desde cero, y decisión de alcance sobre `ILC-CONTEXT` en los cuatro
-  arquetipos que lo usan (ARCH_HEALTH, ARCH_SCI, ARCH_SOC, ARCH_TECH).
+  El motor en sí ya estaba construido y verificado end-to-end en
+  producción (trabajo real hecho como desvío durante una sesión de H06,
+  al desbloquear su PASO 4) — el anexo documenta ese trabajo ya hecho y
+  dos puntos de hoja de ruta pendientes: verificación E2E con examen
+  generado desde cero, y decisión de alcance sobre `ILC-CONTEXT` en los
+  cuatro arquetipos que lo usan (ARCH_HEALTH, ARCH_SCI, ARCH_SOC,
+  ARCH_TECH).
 
 **Hitos PAUSADO heredados de la migración de sistema de estados
-(2026-07-24 — no son un desvío de esta sesión, sino el estado real en
-que estaban marcados en el master document antes de la migración):
+(2026-07-24 — no fueron un desvío de ninguna sesión concreta, sino el
+estado real en que estaban marcados en el master document antes de la
+migración):**
 
 - H20 — Refinamiento del Proceso de Scraping de Datos
 - H24 — Sistema de Ruegos y Preguntas
@@ -114,108 +125,58 @@ que estaban marcados en el master document antes de la migración):
   futura con IA.
 - H34 — Optimización de Redes Sociales y Metadatos de Compartición
 
-El resto de hitos de la tabla no llevan marca de estado porque están
-terminados — no se anota "COMPLETADO" en ningún sitio del sistema,
-solo aquí en este resumen de migración, con carácter puramente
-informativo y no repetible en futuras sesiones (ver directriz 6).
+El resto de hitos de la tabla no llevaban marca de estado porque
+estaban terminados — nunca se anotó "COMPLETADO" en ningún sitio del
+sistema (ver directriz en sección 6), solo aquí, con carácter
+puramente informativo e irrepetible desde S033.
 
 ---
 
-## 4. Protocolo de Enrutamiento Estándar
+## 4. Protocolo de Enrutamiento (desde S033)
 
-### Caso normal — Un único hito EN PROGRESO
-
-1. Leer el hito EN PROGRESO de la tabla (marcador `← EN PROGRESO`).
-2. Consultar `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md` para el título y
-   descripción completa de ese hito.
-3. Leer el anexo indicado.
-4. La hoja de ruta de ese anexo es la **LEY SUPREMA** de la sesión.
+1. Miguel Ángel abre la sesión indicando la tarea.
+2. El modelo la clasifica en su hito (tabla de la sección 2 y
+   descripciones de `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md`) y lee el
+   anexo de ese hito. Si la tarea no encaja en ningún hito (trabajo de
+   plataforma, infraestructura o protocolo que no pertenece a ningún
+   hito concreto), se clasifica como **transversal (protocolo)** o
+   **fuera de hitos**, sin forzarla a un anexo que no le corresponde.
+3. Cada tarea relacionada que surja durante la sesión se clasifica por
+   separado: va al hito que le corresponda, aunque no sea el de la
+   tarea inicial, o a uno nuevo (sección 5).
+4. Todo queda en la bitácora de la sesión (tarea → hito → commits).
+5. Al cierre se añade una entrada de la sesión en el anexo de **cada**
+   hito tocado, y la hoja de ruta de cada uno de esos hitos se
+   actualiza solo en lo que esa sesión trabajó.
 
 ---
 
-## 5. Casos Especiales
+## 5. Hito nuevo
 
-### Caso A — Desvío de sesión a otro hito
+Si una tarea no encaja en ningún hito, el modelo lo crea sin cambiar
+de sesión:
 
-El trabajo se desvía de H_X (EN PROGRESO) a atender H_Y (PAUSADO).
-
-**Al cierre de sesión se actualizan DOS anexos** (vía
-`nfs-campustudionline-edit`):
-
-1. Anexo de H_X → registrar únicamente la NOTA DE DESVÍO. La hoja
-   de ruta no cambia porque el hito no avanzó.
-2. Anexo de H_Y → registrar el trabajo realizado y actualizar su
-   hoja de ruta.
-
-El marcador `← EN PROGRESO` de esta tabla **NO cambia**. Un desvío de
-sesión no implica cambio de hito EN PROGRESO.
-
-### Caso B — Cambio de hito al cierre de sesión
-
-El hito EN PROGRESO (H_X) se pausa y se abre H_Y (ya existente en la
-tabla, o terminado y se reabre trabajo sobre él).
-
-**Flujo obligatorio:**
-
-**Paso 1 — Determinar el tipo de cambio:**
-
-- Hito actual no terminado → continuar en el mismo hito. Actualizar
-  solo la hoja de ruta del anexo actual. No hay cambio de hito.
-- Trabajo para hito anterior pausado (o ya cerrado sin marca) →
-  proponer REACTIVACIÓN. Mover el marcador `← EN PROGRESO` de H_X a
-  H_Y en la tabla de este archivo.
-- Hito completamente nuevo → ver Caso C.
-- Incidencia fuera del hito actual → atenderla como Caso A (desvío).
-  No alterar la hoja de ruta del hito en progreso.
-
-**Paso 2 — Editar este archivo** (vía `nfs-campustudionline-edit`):
-mover el marcador `← EN PROGRESO` de H_X a H_Y en la tabla, y
-actualizar la sección "3. Resultado Actual". Solo puede haber UN
-hito EN PROGRESO en todo momento.
-
-**Paso 3 — Actualizar los DOS anexos afectados** (mismo commit o
-inmediatamente después, vía `nfs-campustudionline-edit`):
-
-1. Anexo de H_X → registrar el trabajo final. Hoja de ruta de cierre
-   o vacía.
-2. Anexo de H_Y → registrar el contexto inicial y la hoja de ruta de
-   arranque.
-
-### Caso C — Hito nuevo, sin anexo todavía
-
-1. Editar `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md`: añadir fila a la
-   tabla de anexos y su descripción en la Hoja de Ruta Estratégica
-   (vía `nfs-campustudionline-edit`).
-2. Editar este archivo: añadir el hito nuevo a la tabla como PAUSADO
-   (nunca EN PROGRESO directamente sin que Miguel Ángel lo confirme).
-3. Crear el anexo nuevo en `DOCS/MAINS/ATTACHEDS/` (número
-   correlativo siguiente al último existente, H38) con estructura
-   base: objetivo del hito, contexto técnico, hoja de ruta ejecutable
-   de forma autónoma.
-4. **No modificar el anexo del hito que se pausa.**
-5. Un solo commit `docs:` para los tres archivos, vía
-   `nfs-campustudionline-edit`.
-
-### Caso D — Tres o más hitos tocados en la misma sesión
-
-Actualizar tantos anexos como hitos tocados, en este orden:
-
-1. Hito EN PROGRESO (primero siempre).
-2. Hitos atendidos por desvío, en orden cronológico.
-3. Hito nuevo que abre, si lo hay (último).
+1. Añadir el hito a la tabla de anexos y su descripción en
+   `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md`.
+2. Añadirlo a la tabla de la sección 2 de este archivo (número
+   correlativo siguiente al último existente, H39).
+3. Crear el anexo en `DOCS/MAINS/ATTACHEDS/` con objetivo, contexto
+   técnico y hoja de ruta ejecutable de forma autónoma.
+4. Un commit `docs:` con los tres archivos, con `git pull --rebase`
+   justo antes (otra sesión puede haber creado un hito con el mismo
+   número).
+5. Anotarlo en la bitácora de la sesión.
 
 ---
 
 ## 6. Reglas de Obligado Cumplimiento
 
-- Los estados de hito son responsabilidad **exclusiva** de este
-  archivo. Ningún anexo ni `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md`
-  puede mencionar estados de hito.
-- Solo un hito EN PROGRESO en todo momento, sin excepción.
 - **QUEDA TERMINANTEMENTE PROHIBIDO** trabajar sobre un anexo que no
-  figure en la tabla de este archivo.
-- **QUEDA TERMINANTEMENTE PROHIBIDO** usar la palabra "COMPLETADO"
-  (o cualquier otro estado que no sea `EN PROGRESO`/`PAUSADO`) como
-  marca de estado en este archivo o en cualquier otro del sistema —
-  ver origen de esta regla en `ENTERPRISEBOT_MASTER_DOCUMENT.md`
-  §REGLA ABSOLUTA de hitos.
+  figure en la tabla de la sección 2.
+- **QUEDA TERMINANTEMENTE PROHIBIDO** usar la palabra "COMPLETADO" (o
+  cualquier marca de estado de hito, heredada del modelo anterior a
+  S033) en este archivo o en cualquier otro del sistema — ver origen
+  de esta regla en `ENTERPRISEBOT_MASTER_DOCUMENT.md` §REGLA ABSOLUTA
+  de hitos.
+- Los commits de cierre de sesión añaden la entrada de esa sesión solo
+  en los anexos de los hitos realmente tocados — nunca en todos.
