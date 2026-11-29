@@ -1,3 +1,3 @@
-remote_path=/home/MiguelAeTxio/SWAP/CampuStudiOnline_002.txt
-tail_lines=0
-nonce=s034-2
+remote_path=/var/log/alwayson-log-270448.log
+tail_lines=400
+nonce=s034-3
