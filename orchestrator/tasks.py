@@ -295,6 +295,50 @@ def _traducir_termino_busqueda(termino, api_key):
         return None
 
 
+def _extraer_terminos_imagen(stem, api_key, maximo=3):
+    """
+    Ask Gemini for up to `maximo` very short search terms (English or
+    Latin, as Wikimedia Commons titles its files) naming the structure or
+    view the item's image must show. Never raises; returns [] on failure.
+    ---
+    Pide a Gemini hasta `maximo` términos de búsqueda muy cortos (en
+    inglés o latín, como titula Wikimedia Commons sus archivos) que nombren
+    la estructura o la vista que debe mostrar la imagen del ítem. Nunca
+    lanza excepción; devuelve [] si falla.
+
+    [S034] Caso real 09/12/2026 (examen de Anatomía 3a04f00b): las
+    consultas derivadas del enunciado eran frases largas ("pedículo
+    hepático y retroperitoneo superior Anatomía", "hepatic pedicle and
+    superior retroperitoneum") y daban 0 resultados en Wikimedia, mientras
+    que nombres cortos ("Gallbladder", "Porta hepatis") daban 5. Los dos
+    ítems de imagen se quedaron sin imagen y con un enunciado que la cita.
+    """
+    if not stem or not stem.strip():
+        return []
+    prompt = (
+        "A partir de este enunciado de examen, da hasta %d terminos de "
+        "busqueda MUY cortos (de 1 a 3 palabras) en ingles o en latin "
+        "cientifico, tal como se titulan las imagenes en Wikimedia "
+        "Commons, que nombren la estructura, el organo o la vista que "
+        "debe aparecer en la imagen. Del mas especifico al mas general. "
+        "Uno por linea, sin numeros, sin comillas y sin explicacion.\n\n"
+        "Enunciado: %s" % (maximo, stem[:1500])
+    )
+    try:
+        success, texto, _, _ = generate_text_content(prompt, api_key=api_key)
+        if not success or not texto:
+            return []
+        terminos = []
+        for linea in texto.splitlines():
+            t = linea.strip().strip("-*•\"'. ").strip()
+            if t and len(t.split()) <= 4 and t not in terminos:
+                terminos.append(t)
+        return terminos[:maximo]
+    except Exception as e:
+        logger.warning(f"Extraccion de terminos de imagen fallida: {e}")
+        return []
+
+
 def _verificar_relevancia_semantica(recurso, tema, api_key):
     """
     [FIX S029 - cuarto nivel] Confirma via IA multimodal que la imagen
@@ -1852,6 +1896,14 @@ def generate_exam_task(self, exam_uuid, context_text=None, topic=None):
                                 elif stem_real:
                                     tema_especifico = stem_real.split('.')[0].strip()[:120]
                                 consultas = []
+                                # [S034] Primero, términos cortos en
+                                # inglés/latín extraídos del enunciado: son
+                                # los que de verdad encuentran imágenes.
+                                for termino in _extraer_terminos_imagen(
+                                    stem_real,
+                                    AutomationSettings.load().active_api_key,
+                                ):
+                                    consultas.append(termino)
                                 if tema_especifico:
                                     consultas.append(f"{tema_especifico} {base}".strip())
                                     # [FIX S029] Tercer nivel: si el tema
