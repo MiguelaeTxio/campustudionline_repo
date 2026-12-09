@@ -225,9 +225,10 @@ class AcademicDeductor:
         )
 
         if not success:
+            # [S034] Motivo real de Gemini en el mensaje (antes se perdía).
             raise AIServiceCriticalError(
-                f"Fallo en la clasificación IA de la asignatura '{context_title or subject.name}'. "
-                f"El orquestador ejecutará el protocolo de reintentos de 10 min."
+                f"Fallo en la clasificación IA de la asignatura '{context_title or subject.name}': "
+                f"{identity.get('error', 'sin detalle')}"
             )
 
         archetype_id         = identity.get('archetype_id', 'ARCH_SOC')

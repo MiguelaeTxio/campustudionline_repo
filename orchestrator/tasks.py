@@ -37,7 +37,7 @@ from contents.models import (
     FreeContentMasterCategory,
     FreeContentSubCategory,
 )
-from core.services.gemini_service import generate_text_content, generate_audio_content, generate_multimodal_item_content, clean_json_response, AIServiceCriticalError
+from core.services.gemini_service import generate_text_content, generate_audio_content, generate_multimodal_item_content, clean_json_response, AIServiceCriticalError, AIBillingError
 from core.services.gemini_schemas import ImageItemContentSchema
 from media_library.services import search as search_media_images, verify_and_store as verify_media_resource, WikimediaSearchError
 
@@ -165,8 +165,46 @@ def expire_untaken_assessments():
         ).update(status='EXPIRED_UNTAKEN', updated_at=now)
         if actualizados:
             logger.info(f"expire_untaken_assessments: {actualizados} examen(es) transicionado(s) READY -> EXPIRED_UNTAKEN.")
+        _recover_orphan_exams(now)
     except Exception as e:
         logger.error(f"Error en expire_untaken_assessments: {e}")
+
+
+# [S034] Recuperación de exámenes huérfanos.
+# ------------------------------------------------------------------
+# Caso real 09/12/2026: el examen 1619d856 se quedó en GENERATING para
+# siempre porque su reintento programado (ETA) se perdió al reiniciar el
+# Servicio Primario (hp_worker, cola high_priority). Nada lo recuperaba y
+# la copia quedaba bloqueada en «EVALUACIÓN EN PROCESO». generate_exam_task
+# guarda event_log en cada paso y no puede durar más de 30 min por intento
+# (time_limit=1800) ni más de ~40 min con sus 3 reintentos de 10 min: un
+# PENDING/GENERATING sin tocar en 2 horas está huérfano con seguridad.
+ORPHAN_EXAM_HOURS = 2
+
+
+def _recover_orphan_exams(now):
+    """
+    Marks as ERROR (and notifies) PENDING/GENERATING exams untouched for
+    ORPHAN_EXAM_HOURS: their Celery task was lost.
+    ---
+    Marca como ERROR (y avisa) los exámenes PENDING/GENERATING sin tocar en
+    ORPHAN_EXAM_HOURS: su tarea de Celery se perdió.
+    """
+    threshold = now - timedelta(hours=ORPHAN_EXAM_HOURS)
+    orphans = Exam.objects.filter(
+        status__in=['PENDING', 'GENERATING'], updated_at__lt=threshold
+    ).select_related('user', 'content_copy__original_content')
+    for exam in orphans:
+        msg = (f"Generación abortada: sin actividad desde "
+               f"{timezone.localtime(exam.updated_at):%d/%m %H:%M} "
+               f"(tarea perdida, p. ej. por un reinicio del worker).")
+        exam.status = 'ERROR'
+        exam.error_log = msg
+        exam.event_log.append({"ts": now.isoformat(), "msg": msg})
+        exam.save(update_fields=['status', 'error_log', 'event_log',
+                                 'updated_at'])
+        logger.warning(f"Examen huérfano {exam.uuid} -> ERROR: {msg}")
+        _send_exam_failure_notification(exam)
 
 
 # [HITO 38 punto 6] FUSION SEGURA DE media_assets
@@ -1530,8 +1568,14 @@ def generate_exam_task(self, exam_uuid, context_text=None, topic=None):
             metadata = AcademicDeductor.get_context_metadata(subject, context_title=material.title)
             exam.event_log.append({"ts": timezone.now().isoformat(), "msg": f"Clasificación completada. Archetype: {metadata.get('archetype_id', 'Unknown')}"})
             exam.save(update_fields=['event_log'])
+        except AIBillingError as e:
+            # [S034] Sin saldo (402): reintentar no sirve. Se deja el motivo
+            # en la traza y el except general marca ERROR y avisa al alumno.
+            exam.event_log.append({"ts": timezone.now().isoformat(), "msg": f"API sin saldo (402), no se reintenta: {str(e)[:300]}"})
+            exam.save(update_fields=['event_log'])
+            raise
         except AIServiceCriticalError as e:
-            exam.event_log.append({"ts": timezone.now().isoformat(), "msg": "API Clasificación Fallida. Reintento 10min."})
+            exam.event_log.append({"ts": timezone.now().isoformat(), "msg": f"API Clasificación Fallida: {str(e)[:300]}. Reintento 10min."})
             exam.save(update_fields=['event_log'])
             raise self.retry(exc=e, countdown=600)
         
@@ -1921,6 +1965,8 @@ def generate_exam_task(self, exam_uuid, context_text=None, topic=None):
         if exam:
             exam.status = 'ERROR'
             exam.error_log = traceback.format_exc()
+            # [S034] El motivo también en la traza visible (Trazabilidad IA).
+            exam.event_log.append({"ts": timezone.now().isoformat(), "msg": f"Generación abortada: {type(e).__name__}: {str(e)[:300]}"})
             exam.save()
             # Notificación al Usuario (Incidencia 27)
             _send_exam_failure_notification(exam)

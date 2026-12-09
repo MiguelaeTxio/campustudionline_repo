@@ -45,6 +45,28 @@ class AIServiceCriticalError(Exception):
     """Lanzada para errores no recuperables que deben detener el proceso."""
     pass
 
+
+class AIBillingError(AIServiceCriticalError):
+    """
+    Raised when Gemini answers 402 (prepay credits depleted): retrying
+    cannot fix it, it needs human action on billing.
+    ---
+    Lanzada cuando Gemini responde 402 (créditos de prepago agotados):
+    reintentar no lo arregla, hace falta actuar sobre la facturación.
+    [S034] Caso real 09/12/2026: la clave activa se quedó sin saldo y la
+    clasificación de exámenes se reintentaba cada 10 min sin decir por qué.
+    """
+    pass
+
+
+def _is_billing_error(exc) -> bool:
+    """
+    True if the exception is a Gemini 402 Payment Required.
+    ---
+    True si la excepción es un 402 Payment Required de Gemini.
+    """
+    return getattr(exc, 'code', None) == 402 or str(exc).startswith('402')
+
 # --- Helper Functions (Stateless Design) ---
 
 def _execute_gemini_call(contents, api_key: ApiKey, generation_config: dict, safety_settings: list, system_instruction: str = None, model: str = None) -> types.GenerateContentResponse:
@@ -483,10 +505,16 @@ def classify_subject_identity(subject_name: str, branch_name: str, degree_name: 
         response = _execute_gemini_call(prompt, api_key, generation_config, safety_settings, system_instruction=system_instruction)
         
         if not response.text:
-            return False, {}, api_key.name
+            return False, {"error": "Respuesta vacía de Gemini."}, api_key.name
             
         data = json.loads(clean_json_response(response.text))
         return True, data, api_key.name
     except Exception as e:
         logger.error(f"Error en clasificación por IA: {e}")
-        return False, {}, api_key.name
+        # [S034] Un 402 (sin saldo) no se arregla reintentando: se propaga.
+        # El resto de fallos devuelven el motivo real para la traza.
+        if _is_billing_error(e):
+            raise AIBillingError(
+                f"Clave '{api_key.name}' sin saldo en Gemini (402): {e}"
+            ) from e
+        return False, {"error": f"{type(e).__name__}: {e}"}, api_key.name
