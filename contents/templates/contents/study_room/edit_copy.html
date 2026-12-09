@@ -71,7 +71,7 @@
                                 <i class="fas fa-spinner fa-spin me-2"></i> EVALUACIÓN EN PROCESO
                             </button>
                         {% elif quota_status.can_generate %}
-                            <a href="{% url 'assessment_v2:exam_create' %}?content_id={{ content_copy.original_content.id }}&copy_id={{ content_copy.pk }}" class="btn btn-primary">
+                            <a href="{% url 'assessment_v2:exam_create' %}?content_id={{ content_copy.original_content.id }}&amp;copy_id={{ content_copy.pk }}" class="btn btn-primary">
                                 <i class="fas fa-plus-circle me-2"></i> SOLICITAR NUEVA EVALUACIÓN
                             </a>
                         {% else %}

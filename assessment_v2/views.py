@@ -11,6 +11,7 @@ from decimal import Decimal
 import json
 import re
 import random
+import uuid
 
 from .models.main import Exam, Submission
 from .services.engine.factory import ExamFactory
@@ -19,6 +20,23 @@ from .services.engine.logic import GradingOrchestrator
 from orchestrator.tasks import generate_exam_task
 from contents.models import ContentMaterial, ContentCopy
 from contents.utils import extract_toc_from_markdown, extract_content_range
+
+def _uuid_or_404(value):
+    """
+    Returns the value if it is a valid UUID, otherwise raises Http404.
+    ---
+    Devuelve el valor si es un UUID válido; si no, lanza Http404.
+
+    [S034] Un identificador mal formado (p. ej. «<uuid>©_id=<uuid>», con
+    `&copy` convertido en «©» por el navegador) llegaba al ORM y salía como
+    ValidationError sin capturar: 500 en vez de 404.
+    """
+    try:
+        uuid.UUID(str(value))
+    except (TypeError, ValueError, AttributeError):
+        raise Http404("Identificador no válido.")
+    return value
+
 
 class ExamCreateView(LoginRequiredMixin, View):
     """
@@ -36,9 +54,10 @@ class ExamCreateView(LoginRequiredMixin, View):
         if copy_id:
             # [S034] La copia concreta viaja en el formulario: un mismo
             # material puede tener varias copias (una por asignatura).
-            content_copy = get_object_or_404(ContentCopy, id=copy_id, user=request.user)
+            content_copy = get_object_or_404(ContentCopy, id=_uuid_or_404(copy_id), user=request.user)
             content = content_copy.original_content
         elif content_id:
+            _uuid_or_404(content_id)
             try:
                 content = ContentMaterial.objects.get(id=content_id)
             except (ContentMaterial.DoesNotExist, ValueError):
@@ -60,7 +79,7 @@ class ExamCreateView(LoginRequiredMixin, View):
         # Validate quotas before consuming API resources
         # Valida las cuotas antes de consumir recursos de la API
         allowed, reason = QuotaService.check_exam_eligibility(request.user)
-        content = get_object_or_404(ContentMaterial, id=request.POST.get('content_id'))
+        content = get_object_or_404(ContentMaterial, id=_uuid_or_404(request.POST.get('content_id')))
         # [S034] get_object_or_404(user, original_content) reventaba con
         # MultipleObjectsReturned (500) si el alumno tenía dos copias del
         # mismo material en asignaturas distintas (unique_together lo
@@ -69,7 +88,7 @@ class ExamCreateView(LoginRequiredMixin, View):
         copy_id = request.POST.get('copy_id')
         if copy_id:
             content_copy = get_object_or_404(
-                ContentCopy, id=copy_id, user=request.user,
+                ContentCopy, id=_uuid_or_404(copy_id), user=request.user,
                 original_content=content)
         else:
             content_copy = ContentCopy.objects.filter(
