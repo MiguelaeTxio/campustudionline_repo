@@ -279,6 +279,26 @@
     window.assessmentTourDemoURL = "#";
 </script>
 <script src="{% static 'js/annotation_handler.js' %}"></script>
+{% if exam_status_poll_url %}
+{# [S034] Recarga el panel cuando termina la generación de la evaluación. #}
+<script>
+    (function() {
+        const url = "{{ exam_status_poll_url }}";
+        const initial = "{{ exam_status_initial }}";
+        const timer = setInterval(function() {
+            fetch(url, {headers: {'X-Requested-With': 'XMLHttpRequest'}})
+                .then(r => r.ok ? r.json() : null)
+                .then(data => {
+                    if (data && data.status && data.status !== initial) {
+                        clearInterval(timer);
+                        location.reload();
+                    }
+                })
+                .catch(() => {});
+        }, 15000);
+    })();
+</script>
+{% endif %}
 <script src="{% static 'contents/study_room_tour.js' %}"></script>
 <script src="{% static 'universia/js/universia.js' %}"></script>
 

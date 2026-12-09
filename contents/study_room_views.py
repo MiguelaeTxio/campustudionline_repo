@@ -188,6 +188,15 @@ def edit_copy(request, pk):
     # [S034] Un READY con la caducidad ya pasada (hasta la pasada horaria de
     # expire_untaken_assessments) mostraba «Realizar evaluación» y llevaba a
     # un 404: ExamTakeView ya lo excluye por expiration_date.
+    # [S034] El panel V2 no se actualizaba solo al terminar la generación
+    # (el sondeo de la versión anterior se retiró en ed81e05 y nunca se
+    # rehízo): con el examen en curso, la página consulta exam_status y se
+    # recarga cuando cambia el estado.
+    exam_status_poll_url = (
+        reverse('assessment_v2:exam_status', args=[latest_exam.uuid])
+        if latest_exam and latest_exam.status in ('PENDING', 'GENERATING')
+        else None
+    )
     is_latest_exam_takeable = bool(
         latest_exam and latest_exam.status == 'READY'
         and latest_exam.expiration_date
@@ -200,6 +209,8 @@ def edit_copy(request, pk):
         'annotation_config': json.dumps(annotation_config),
         'latest_exam': latest_exam,
         'is_latest_exam_takeable': is_latest_exam_takeable,
+        'exam_status_poll_url': exam_status_poll_url,
+        'exam_status_initial': latest_exam.status if latest_exam else None,
         'quota_status': quota_status,
     }
     return render(request, "contents/study_room/edit_copy.html", context)
