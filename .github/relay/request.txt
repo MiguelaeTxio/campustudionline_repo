@@ -1,3 +1,3 @@
-remote_path=/home/MiguelAeTxio/SWAP/CampuStudiOnline_003.txt
+remote_path=/home/MiguelAeTxio/SWAP/CampuStudiOnline_004.txt
 tail_lines=0
-nonce=s034-6
+nonce=s034-7
