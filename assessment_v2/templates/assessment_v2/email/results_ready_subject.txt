@@ -1,0 +1,2 @@
+{# /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/assessment_v2/templates/assessment_v2/email/results_ready_subject.txt -- restaurada de ed81e05^ (assessment/templates/assessment/email) en S034 #}
+Tus resultados de la evaluación de "{{ content_title }}" están disponibles

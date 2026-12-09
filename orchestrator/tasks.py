@@ -980,46 +980,53 @@ def _send_exam_failure_notification(exam):
         logger.error(f"Error en _send_exam_failure_notification: {e}")
 
 
+def _render_assessment_email(name, context):
+    """
+    Renders the V1 assessment email trio (subject, text, html) restored
+    in S034 under assessment_v2/email/.
+    ---
+    Renderiza el trío de correo de evaluación de la v1 (asunto, texto y
+    html), restaurado en S034 en assessment_v2/email/.
+    """
+    base = f'assessment_v2/email/{name}'
+    subject = ' '.join(
+        render_to_string(f'{base}_subject.txt', context).split())
+    text = render_to_string(f'{base}_body.txt', context).strip()
+    html = render_to_string(f'{base}_body.html', context)
+    return subject, text, html
+
+
 def _send_exam_ready_notification(exam):
     """
-    Notifies the student (push + email) that the exam is READY, with its
-    deadline. Same proven pattern as _send_grading_refinement_notification.
+    Notifies the student (push + email) that the exam is READY, using the
+    original V1 templates (assessment_ready_*).
     ---
-    Avisa al alumno (push + email) de que la evaluación está lista, con su
-    plazo. Mismo patrón probado que _send_grading_refinement_notification.
+    Avisa al alumno (push + email) de que la evaluación está lista, con
+    las plantillas originales de la v1 (assessment_ready_*).
 
-    [S034] El aviso de «evaluación lista» existía en la app v1 (plantillas
-    assessment_ready_*) y se borró en ed81e05 (Fase Nuke, 07/02/2026) sin
-    rehacerse en V2: desde entonces nadie avisaba al terminar la generación.
+    [S034] El aviso existía en la app v1 y se borró en ed81e05 (Fase
+    Nuke, 07/02/2026) junto con sus plantillas; se restauran tal cual en
+    assessment_v2/email/ y se vuelve a enviar al pasar a READY.
     """
     try:
         user = exam.user
         take_path = reverse('assessment_v2:take_exam', kwargs={'uuid': exam.uuid})
         take_url = f"https://{settings.ALLOWED_HOSTS[0]}{take_path}"
-        course_title = (exam.content_copy.original_content.title
-                        if exam.content_copy else 'tu evaluación')
-        expiration = (timezone.localtime(exam.expiration_date).strftime('%d/%m/%Y a las %H:%M')
-                      if exam.expiration_date else 'dentro de 24 horas')
-        push_title = "¡Tu evaluación está lista!"
-        push_body = f"'{course_title}': tienes hasta el {expiration} para hacerla."
-        email_subject = f"[CampuStudiOnline] Tu evaluación de '{course_title}' está lista"
-        email_body_text = (
-            f"¡Hola!\n\nTu evaluación sobre '{course_title}' ya se ha generado "
-            f"y está lista para que la realices.\n\nTienes hasta el "
-            f"{expiration} para hacerla. Si caduca sin realizarse, cuenta "
-            f"como no presentada.\n\nRealízala aquí:\n{take_url}\n\n"
-            f"¡Mucha suerte!\nEl equipo de CampuStudiOnline"
-        )
-        html_message = render_to_string('orchestrator/email/exam_ready.html', {
-            'course_title': course_title,
-            'expiration': expiration,
-            'take_url': take_url,
+        content_title = (exam.content_copy.original_content.title
+                         if exam.content_copy else 'tu evaluación')
+        subject, text, html = _render_assessment_email('assessment_ready', {
+            'user': user,
+            'content_title': content_title,
+            'action_url': take_url,
         })
-        send_notification_to_user(user, push_title, push_body, url=take_path)
+        send_notification_to_user(
+            user, "¡Tu evaluación está lista!",
+            f"Tu evaluación de '{content_title}' está lista para realizarla.",
+            url=take_path)
         send_mail(
-            subject=email_subject, message=email_body_text,
+            subject=subject, message=text,
             from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=[user.email],
-            fail_silently=True, html_message=html_message
+            fail_silently=True, html_message=html
         )
     except Exception as e:
         logger.error(f"Error en _send_exam_ready_notification: {e}")
@@ -1052,21 +1059,15 @@ def _send_grading_refinement_notification(submission):
 
         push_title = "¡Calificación Final Disponible!"
         push_body = f"La revisión en profundidad por IA de '{course_title}' ha terminado. Nota: {float(submission.final_score):.2f}."
-        email_subject = f"[CampuStudiOnline] Calificación final de '{course_title}' actualizada"
-        email_body_text = (
-            f"¡Hola!\n\nLa revisión en profundidad por Inteligencia Artificial de tu evaluación "
-            f"'{course_title}' ha terminado. Tu nota final es {float(submission.final_score):.2f} "
-            f"({'superado' if submission.passed else 'no superado'}).\n\n"
-            f"Puedes consultar el informe completo aquí:\n{full_url}\n\n"
-            f"Atentamente,\nEl equipo de CampuStudiOnline"
-        )
-        context = {
-            'course_title': course_title,
-            'final_score': f"{float(submission.final_score):.2f}",
-            'passed': submission.passed,
-            'result_url': full_url,
-        }
-        html_message = render_to_string('orchestrator/email/grading_refinement_complete.html', context)
+        # [S034] Correo con las plantillas originales de la v1
+        # (results_ready_*), restauradas de ed81e05^ en lugar de la
+        # grading_refinement_complete.html escrita de nuevo en S029.
+        email_subject, email_body_text, html_message = (
+            _render_assessment_email('results_ready', {
+                'user': user,
+                'content_title': course_title,
+                'action_url': full_url,
+            }))
         send_notification_to_user(user, push_title, push_body, url=exam_url)
         send_mail(
             subject=email_subject, message=email_body_text,

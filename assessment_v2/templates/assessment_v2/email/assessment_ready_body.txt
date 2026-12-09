@@ -1,0 +1,17 @@
+{# /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/assessment_v2/templates/assessment_v2/email/assessment_ready_body.txt -- restaurada de ed81e05^ (assessment/templates/assessment/email) en S034 #}
+
+Hola {{ user.username }},
+
+¡Buenas noticias! Tu evaluación para el material de estudio "{{ content_title }}" ha sido generada y está lista para que la realices.
+
+Recuerda que tienes un tiempo limitado para completarla desde el momento de su generación. ¡No dejes que se te pase!
+
+Para realizar la evaluación, haz clic en el siguiente enlace:
+{{ action_url }}
+
+¡Mucha suerte!
+
+Saludos cordiales,
+El equipo de CampuStudiOnline
+
+© {% now "Y" %} CampuStudiOnline. Todos los derechos reservados.
