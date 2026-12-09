@@ -26,6 +26,26 @@
 - **PROJECT_TEMP_HISTORY**: {PROJECT_SESSION_DATA_PATH}TEMP_SESSIONS_HISTORY.md
 - **PROJECT_COMPLETED_SESSIONS_DIR**: {PROJECT_SESSION_DATA_PATH}COMPLETED/
 
+### SERVICIOS EXTERNOS — Credenciales (solo nombres, ubicación y caducidad; NUNCA valores)
+
+- **CORREO (MailerSend)**: cuenta `campustudionline@gmail.com` (plan
+  gratuito; `nummenor@gmail.com` es OTRA cuenta, en Sandbox, sin el
+  dominio: no usar). Dominio verificado `campustudionline.com`. Variable
+  `MAILERSEND_API_TOKEN` en `{SERVER_ROOT}.env`, leída por
+  `django-anymail` (`core/settings.py`). Token vigente «Django
+  CampuStudiOnline 2026-12», «Sending access», creado 2026-12-09,
+  **caduca 2037-06-30**. El plan gratuito solo admite UN token: para
+  renovar, borrar antes el caducado. Origen (S034): el token anterior
+  caducó el 2026-09-30 y la plataforma estuvo sin enviar ni un correo
+  hasta el 2026-12-09 (MailerSend respondía 401 Unauthenticated) sin que
+  nada avisara. Pendiente: DKIM de 2048 bits (aviso de MailerSend del
+  03/11/2026).
+- **GEMINI (claves de IA)**: tabla `orchestrator.ApiKey`; la activa en
+  `AutomationSettings.active_api_key` (desde S034: `AAAA`). La clave
+  `MAMC` (proyecto de AI Studio `mia2f-515910`, prepago agotado, 402) se
+  borró de la plataforma en S034. Los proyectos `gen-lang-client-…` del
+  plan gratuito siguen activos.
+
 ### LOGS — Archivos no versionados del servidor
 
 Fuente de verdad para el PVR de `com-file-request`. Rutas confirmadas
