@@ -352,7 +352,13 @@ def _verificar_relevancia_semantica(recurso, tema, api_key):
     triangulo femoral. La coincidencia era textual (titulo de la obra
     general), no de contenido real de la imagen.
 
-    Devuelve True/False. Ante cualquier fallo (IA no disponible, JSON
+    [S034] Devuelve (relevante, rotulada): rotulada=True si la imagen trae
+    escritos los nombres de lo que muestra. Caso real 09/12/2026: la
+    disección del triángulo femoral elegida para un ítem de identificación
+    traía rotulados nervio, arteria y vena femorales, iliopsoas y sartorio,
+    es decir, la respuesta.
+
+    Devuelve (False, False) ante cualquier fallo (IA no disponible, JSON
     ilegible, imagen no legible), devuelve False -- mismo criterio de
     degradacion segura que el resto del pipeline de imagen: mejor
     descartar una imagen dudosa y probar el siguiente candidato que
@@ -377,15 +383,19 @@ def _verificar_relevancia_semantica(recurso, tema, api_key):
         f"JSON solicitado: 'relevant' es true SOLO si la imagen muestra o "
         f"esta realmente relacionada con ese tema concreto; false si "
         f"muestra otra cosa (aunque proceda de una obra general sobre el "
-        f"mismo campo). 'reason' es una justificacion breve en español."
+        f"mismo campo). 'labeled' es true si la imagen lleva rotulos, "
+        f"leyendas o flechas con los NOMBRES de las estructuras u obras "
+        f"que muestra (las numeraciones o letras sin nombre no cuentan). "
+        f"'reason' es una justificacion breve en español."
     )
     schema = {
         "type": "OBJECT",
         "properties": {
             "relevant": {"type": "BOOLEAN"},
+            "labeled": {"type": "BOOLEAN"},
             "reason": {"type": "STRING"},
         },
-        "required": ["relevant", "reason"],
+        "required": ["relevant", "labeled", "reason"],
     }
     try:
         success, resp, _, _ = generate_multimodal_item_content(
@@ -396,18 +406,19 @@ def _verificar_relevancia_semantica(recurso, tema, api_key):
             response_schema=schema,
         )
         if not success:
-            return False
+            return False, False
         parsed = json.loads(clean_json_response(resp))
         relevante = bool(parsed.get("relevant"))
+        rotulada = bool(parsed.get("labeled"))
         if not relevante:
             logger.warning(
                 f"Verificacion semantica RECHAZO recurso {recurso.id} para "
                 f"tema '{tema}': {parsed.get('reason', '')}"
             )
-        return relevante
+        return relevante, rotulada
     except Exception as e:
         logger.warning(f"Verificacion semantica fallida para recurso {recurso.id}: {e}")
-        return False
+        return False, False
 
 
 def _generate_item_image_content(search_queries, api_key, task_id=None, excluir_ids=None, widget_id='W-CLIN-SCAN'):
@@ -456,6 +467,11 @@ def _generate_item_image_content(search_queries, api_key, task_id=None, excluir_
 
     recurso = None
     search_query = None
+    # [S034] Las imágenes rotuladas regalan la respuesta en los ítems de
+    # identificación (W-CLIN-SCAN, W-ART-IDENT): se prefiere siempre una sin
+    # rótulos y la primera rotulada pertinente solo se usa como reserva si
+    # ninguna consulta da una limpia (decisión de Miguel Ángel, opción 2).
+    reserva_rotulada = None
     for query_candidata in search_queries:
         if not query_candidata or not query_candidata.strip():
             continue
@@ -469,7 +485,13 @@ def _generate_item_image_content(search_queries, api_key, task_id=None, excluir_
             candidato_recurso, creado = verify_media_resource(candidato, search_query=query_candidata)
             if candidato_recurso is None or candidato_recurso.id in excluir_ids:
                 continue
-            if not _verificar_relevancia_semantica(candidato_recurso, query_candidata, api_key):
+            relevante, rotulada = _verificar_relevancia_semantica(
+                candidato_recurso, query_candidata, api_key)
+            if not relevante:
+                continue
+            if rotulada:
+                if reserva_rotulada is None:
+                    reserva_rotulada = (candidato_recurso, query_candidata)
                 continue
             recurso = candidato_recurso
             search_query = query_candidata
@@ -478,6 +500,12 @@ def _generate_item_image_content(search_queries, api_key, task_id=None, excluir_
             break
         logger.warning(f"Ningun resultado verificable/nuevo/relevante para '{query_candidata}' (0/{len(resultados)}).")
 
+    if recurso is None and reserva_rotulada is not None:
+        recurso, search_query = reserva_rotulada
+        logger.warning(
+            f"Sin imagen sin rotulos para {search_queries}: se usa la "
+            f"rotulada {recurso.id} como reserva."
+        )
     if recurso is None:
         return None
 
