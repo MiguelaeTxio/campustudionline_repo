@@ -7,12 +7,28 @@ VENV_BIN="/home/MiguelAeTxio/.virtualenvs/campus_pa_env_py3.12/bin"
 
 cd "$PROJECT_DIR" || { echo "ERROR: Directorio no encontrado"; exit 1; }
 
+# Patrón del worker HP en la línea de comandos (Celery no expande %h ahí)
+HP_PATTERN="--hostname=hp_worker@"
+
 # Función para matar procesos hijos al reiniciar el bucle
+# [S034] Antes: kill -9 $HP_PID. Ese PID es el del envoltorio
+# `python -m dotenv run` (python-dotenv 1.0.1 lanza el comando con Popen),
+# no el de Celery: el worker quedaba huérfano y vivo, y cada caída de Beat
+# dejaba una copia más (7 hp_worker simultáneos desde el 05/12/2026, tarpit
+# de CPU). Ahora se para el worker por su nombre de nodo, con parada
+# ordenada (TERM) y KILL solo si no ha salido en 15 s.
 cleanup_workers() {
-    # Si existe un PID guardado del worker HP anterior, lo matamos
-    if [ ! -z "$HP_PID" ]; then
-        echo ">> [Limpieza] Deteniendo Worker HP anterior (PID: $HP_PID)..."
-        kill -9 $HP_PID 2>/dev/null
+    if pgrep -f -- "$HP_PATTERN" >/dev/null; then
+        echo ">> [Limpieza] Deteniendo Worker HP anterior ($(pgrep -f -- "$HP_PATTERN" | tr '\n' ' '))..."
+        pkill -TERM -f -- "$HP_PATTERN"
+        for _ in $(seq 1 15); do
+            pgrep -f -- "$HP_PATTERN" >/dev/null || break
+            sleep 1
+        done
+        pkill -KILL -f -- "$HP_PATTERN" 2>/dev/null
+    fi
+    if [ -n "$HP_PID" ]; then
+        kill -9 "$HP_PID" 2>/dev/null
     fi
     rm -f celerybeat.pid beat.pid
 }
