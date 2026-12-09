@@ -38,8 +38,10 @@
   renovar, borrar antes el caducado. Origen (S034): el token anterior
   caducó el 2026-09-30 y la plataforma estuvo sin enviar ni un correo
   hasta el 2026-12-09 (MailerSend respondía 401 Unauthenticated) sin que
-  nada avisara. Pendiente: DKIM de 2048 bits (aviso de MailerSend del
-  03/11/2026).
+  nada avisara. DNS del dominio en Porkbun (conexión automática con
+  MailerSend). DKIM migrado a las claves de 2048 bits el 2026-12-09
+  (CNAME `ms1._domainkey` y `ms2._domainkey` -> `*.mailersend.net`); SPF y
+  Return-Path (`mta`) verificados.
 - **GEMINI (claves de IA)**: tabla `orchestrator.ApiKey`; la activa en
   `AutomationSettings.active_api_key` (desde S034: `AAAA`). La clave
   `MAMC` (proyecto de AI Studio `mia2f-515910`, prepago agotado, 402) se
