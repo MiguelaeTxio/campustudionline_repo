@@ -1,3 +1,3 @@
 remote_path=/var/log/alwayson-log-270448.log
-tail_lines=40
-nonce=s034-11
+tail_lines=120
+nonce=s034-12
