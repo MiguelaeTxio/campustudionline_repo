@@ -47,7 +47,6 @@ from core.services.prompt_generators import (
     generate_atomic_content_prompt
 )
 from messaging.push_utils import send_notification_to_user
-from core.utils import send_unified_notification
 
 # --- NUEVAS IMPORTACIONES HITO 6 ---
 from assessment_v2.models.main import Exam, ExamSection, ExamItem, Submission
@@ -968,14 +967,62 @@ def _send_exam_failure_notification(exam):
             html_message=html_message
         )
         
-        send_unified_notification(
-            exam.user, 
-            _("Servicio no disponible"), 
-            _("No se pudo generar el examen. Por favor, inténtelo de nuevo más tarde."), 
-            reverse('assessment_v2:dashboard')
+        # [S034] Antes: send_unified_notification con una firma que no
+        # coincide y la URL inexistente 'assessment_v2:dashboard' (el push
+        # nunca salía; deuda anotada en S029). Mismo patrón que el resto.
+        send_notification_to_user(
+            exam.user,
+            _("Servicio no disponible"),
+            _("No se pudo generar el examen. Por favor, inténtelo de nuevo más tarde."),
+            url=reverse('study_room:edit_copy', kwargs={'pk': exam.content_copy_id}),
         )
     except Exception as e:
         logger.error(f"Error en _send_exam_failure_notification: {e}")
+
+
+def _send_exam_ready_notification(exam):
+    """
+    Notifies the student (push + email) that the exam is READY, with its
+    deadline. Same proven pattern as _send_grading_refinement_notification.
+    ---
+    Avisa al alumno (push + email) de que la evaluación está lista, con su
+    plazo. Mismo patrón probado que _send_grading_refinement_notification.
+
+    [S034] El aviso de «evaluación lista» existía en la app v1 (plantillas
+    assessment_ready_*) y se borró en ed81e05 (Fase Nuke, 07/02/2026) sin
+    rehacerse en V2: desde entonces nadie avisaba al terminar la generación.
+    """
+    try:
+        user = exam.user
+        take_path = reverse('assessment_v2:take_exam', kwargs={'uuid': exam.uuid})
+        take_url = f"https://{settings.ALLOWED_HOSTS[0]}{take_path}"
+        course_title = (exam.content_copy.original_content.title
+                        if exam.content_copy else 'tu evaluación')
+        expiration = (timezone.localtime(exam.expiration_date).strftime('%d/%m/%Y a las %H:%M')
+                      if exam.expiration_date else 'dentro de 24 horas')
+        push_title = "¡Tu evaluación está lista!"
+        push_body = f"'{course_title}': tienes hasta el {expiration} para hacerla."
+        email_subject = f"[CampuStudiOnline] Tu evaluación de '{course_title}' está lista"
+        email_body_text = (
+            f"¡Hola!\n\nTu evaluación sobre '{course_title}' ya se ha generado "
+            f"y está lista para que la realices.\n\nTienes hasta el "
+            f"{expiration} para hacerla. Si caduca sin realizarse, cuenta "
+            f"como no presentada.\n\nRealízala aquí:\n{take_url}\n\n"
+            f"¡Mucha suerte!\nEl equipo de CampuStudiOnline"
+        )
+        html_message = render_to_string('orchestrator/email/exam_ready.html', {
+            'course_title': course_title,
+            'expiration': expiration,
+            'take_url': take_url,
+        })
+        send_notification_to_user(user, push_title, push_body, url=take_path)
+        send_mail(
+            subject=email_subject, message=email_body_text,
+            from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=[user.email],
+            fail_silently=True, html_message=html_message
+        )
+    except Exception as e:
+        logger.error(f"Error en _send_exam_ready_notification: {e}")
 
 
 def _send_grading_refinement_notification(submission):
@@ -2026,6 +2073,7 @@ def generate_exam_task(self, exam_uuid, context_text=None, topic=None):
         exam.expiration_date = timezone.now() + timedelta(hours=24)
         exam.event_log.append({"ts": timezone.now().isoformat(), "msg": "Generación Completada. Caduca en 24h."})
         exam.save()
+        _send_exam_ready_notification(exam)
 
     except MaxRetriesExceededError:
         if exam:
