@@ -2071,8 +2071,11 @@ def generate_exam_task(self, exam_uuid, context_text=None, topic=None):
 
         TrackingService.record_usage(exam.user, exam, "gemini-2.5-flash", usage_total["in"], usage_total["out"], "EXAM_GEN")
         exam.status = 'READY'
-        exam.expiration_date = timezone.now() + timedelta(hours=24)
-        exam.event_log.append({"ts": timezone.now().isoformat(), "msg": "Generación Completada. Caduca en 24h."})
+        # [S034] Sin caducidad: la plataforma queda solo para demostraciones
+        # (decisión de Miguel Ángel, 12/12/2026). expiration_date None
+        # ya lo respetan la vista, la cuota y expire_untaken_assessments.
+        exam.expiration_date = None
+        exam.event_log.append({"ts": timezone.now().isoformat(), "msg": "Generación Completada. Sin caducidad."})
         exam.save()
         _send_exam_ready_notification(exam)
 

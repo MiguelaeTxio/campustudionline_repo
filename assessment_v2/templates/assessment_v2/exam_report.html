@@ -153,6 +153,13 @@
     {% endif %}
 
     <div class="d-grid gap-2 mb-5">
+        {% if user.is_staff and object.status == 'GRADED' and not has_pending_refinement %}
+        {# [S034] Reinicio de demostración, solo staff #}
+        <form method="post" action="{% url 'assessment_v2:exam_reset' object.uuid %}" class="d-grid">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-warning">{% trans "Reiniciar evaluación (demo)" %}</button>
+        </form>
+        {% endif %}
         <a href="{% url 'contents:personal_workspace' %}" class="btn btn-outline-primary">{% trans "Volver a la Sala de Estudio" %}</a>
     </div>
 </div>

@@ -6,6 +6,7 @@ from django.http import Http404, JsonResponse
 from django.urls import reverse
 from django.contrib import messages
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from decimal import Decimal
 import json
@@ -171,10 +172,12 @@ class ExamTakeView(LoginRequiredMixin, DetailView):
 
     def get_queryset(self):
         # [HITO 06] Enforce 24h expiration rule (Tolerance Zero)
+        # [S034] Sin fecha de caducidad (modo demostración) = siempre válido.
         return Exam.objects.filter(
-            user=self.request.user, 
+            Q(expiration_date__isnull=True)
+            | Q(expiration_date__gt=timezone.now()),
+            user=self.request.user,
             status='READY',
-            expiration_date__gt=timezone.now()
         ).prefetch_related('sections__items')
 
     def get_context_data(self, **kwargs):
@@ -369,3 +372,58 @@ class ExamReportView(LoginRequiredMixin, DetailView):
             for item_rep in sec_rep.get('items', [])
         )
         return context
+
+
+def _has_pending_refinement(submission):
+    """
+    True if any item still awaits the async AI refinement.
+    ---
+    True si algún ítem sigue esperando el refinamiento asíncrono por IA.
+    """
+    return any(
+        item_rep.get('pending_ai_refinement')
+        for sec_rep in (submission.grading_report or {}).get('sections', [])
+        for item_rep in sec_rep.get('items', [])
+    )
+
+
+class ExamResetView(LoginRequiredMixin, View):
+    """
+    Staff-only demo reset: deletes the submission of a graded exam and
+    leaves it READY again, with no expiration.
+    ---
+    Reinicio de demostración, solo staff: borra la entrega de un examen
+    calificado y lo deja otra vez listo para realizar, sin caducidad.
+
+    [S034] Petición de Miguel Ángel (12/12/2026): con la plataforma
+    restringida a su cuenta, cada evaluación generada debe servir para
+    muchas demos: tras enseñar la corrección, poder volver a hacerla.
+    No se permite mientras quede refinamiento por IA pendiente (la tarea
+    volvería a guardar la entrega borrada).
+    """
+    def post(self, request, uuid):
+        if not request.user.is_staff:
+            raise Http404
+        exam = get_object_or_404(
+            Exam, uuid=uuid, user=request.user, status='GRADED')
+        submission = Submission.objects.filter(exam=exam).first()
+        if submission and _has_pending_refinement(submission):
+            messages.warning(
+                request,
+                'La revisión por IA aún no ha terminado; espera a que '
+                'acabe para reiniciar la evaluación.')
+            return redirect('assessment_v2:exam_report', uuid=exam.uuid)
+        with transaction.atomic():
+            if submission:
+                submission.delete()
+            exam.status = 'READY'
+            exam.expiration_date = None
+            exam.event_log.append({
+                "ts": timezone.now().isoformat(),
+                "msg": "Reiniciado para demostración: entrega borrada, "
+                       "examen listo de nuevo."})
+            exam.save(update_fields=[
+                'status', 'expiration_date', 'event_log', 'updated_at'])
+        messages.success(
+            request, 'Evaluación reiniciada: puedes volver a realizarla.')
+        return redirect('assessment_v2:take_exam', uuid=exam.uuid)

@@ -199,8 +199,8 @@ def edit_copy(request, pk):
     )
     is_latest_exam_takeable = bool(
         latest_exam and latest_exam.status == 'READY'
-        and latest_exam.expiration_date
-        and latest_exam.expiration_date > timezone.now()
+        and (latest_exam.expiration_date is None
+             or latest_exam.expiration_date > timezone.now())
     )
 
     context = {

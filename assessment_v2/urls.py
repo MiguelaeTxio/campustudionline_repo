@@ -11,4 +11,5 @@ urlpatterns = [
     path('take/<uuid:uuid>/', views.ExamTakeView.as_view(), name='take_exam'),
     path('submit/<uuid:uuid>/', views.ExamSubmitView.as_view(), name='exam_submit'),
     path('report/<uuid:uuid>/', views.ExamReportView.as_view(), name='exam_report'),
+    path('reset/<uuid:uuid>/', views.ExamResetView.as_view(), name='exam_reset'),
 ]
