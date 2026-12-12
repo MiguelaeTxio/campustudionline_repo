@@ -12,7 +12,7 @@ from django.conf import settings
 from django.utils import timezone
 from .models import UniversiaSession, UniversiaMessage
 from .ai_config import UNIVERSIA_ACADEMIC_PROMPT, UNIVERSIA_NAVIGATION_PROMPT, UNIVERSIA_AGENDA_SKILL
-from orchestrator.models import AutomationSettings, ApiKey
+from orchestrator.api_keys import get_active_api_key
 from schedule.models import AcademicEvent
 
 logger = logging.getLogger(__name__)
@@ -31,17 +31,15 @@ class UniversiaService:
 
     @staticmethod
     def _get_api_key_object():
-        """Obtiene el objeto ApiKey activo o el primer fallback disponible."""
-        try:
-            config = AutomationSettings.load()
-            if config.active_api_key and config.active_api_key.is_enabled and not config.active_api_key.is_quarantined:
-                return config.active_api_key
-        except Exception: pass
-        
-        fallback = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('consecutive_failures').first()
-        if fallback:
-            return fallback
-        raise Exception("No hay claves de API disponibles o todas están en cuarentena.")
+        """
+        Returns the active ApiKey (single-key policy, S034).
+        ---
+        Devuelve la ApiKey activa (política de clave única, S034).
+        """
+        api_key = get_active_api_key()
+        if not api_key:
+            raise Exception("No hay clave de API activa.")
+        return api_key
 
     @classmethod
     def process_user_message(cls, user, message_text, context_url=None, context_title='General', attempt=1):
@@ -190,23 +188,9 @@ class UniversiaService:
             # Captura Genérica de Errores SDK v1 (ClientError, etc)
             error_str = str(e)
             
-            # Lógica de Rotación y Cuarentena para Cuota
+            # [S034] Cuota agotada: sin rotación ni cuarentena (clave única).
             if "429" in error_str or "RESOURCE_EXHAUSTED" in error_str.upper():
-                try:
-                    api_key_obj.consecutive_failures += 1
-                    config = AutomationSettings.load()
-                    if api_key_obj.consecutive_failures >= config.max_consecutive_api_errors:
-                        api_key_obj.is_quarantined = True
-                        logger.warning(f"Clave {api_key_obj.name} puesta en CUARENTENA.")
-                    api_key_obj.save()
-                except Exception as re_err:
-                    logger.error(f"Error actualizando estado de clave: {re_err}")
-
-                if attempt < 5: 
-                    logger.info(f"Reintentando con nueva clave (Intento {attempt + 1})...")
-                    return cls.process_user_message(user, message_text, context_url, context_title, attempt + 1)
-                
-                response_text = "IA saturada (Límite de cuota alcanzado en todas las claves). Reintenta en unos minutos." 
+                response_text = "IA saturada (límite de cuota alcanzado). Reintenta en unos minutos."
             else:
                 logger.error(f"FATAL UniversIA Service: {e}", exc_info=True)
                 if user.is_staff or user.is_superuser:

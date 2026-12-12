@@ -5,7 +5,7 @@ import docx
 from google import genai
 from google.genai import types
 from django.conf import settings
-from orchestrator.models import AutomationSettings, ApiKey
+from orchestrator.api_keys import get_active_api_key
 from .models import TranslationLog
 
 logger = logging.getLogger(__name__)
@@ -23,18 +23,15 @@ class TranslationService:
 
     @staticmethod
     def _get_api_key_string() -> str:
-        """Obtiene la string de la clave API directamente."""
-        try:
-            config = AutomationSettings.load()
-            if config.active_api_key and config.active_api_key.is_enabled and not config.active_api_key.is_quarantined:
-                return config.active_api_key.key
-        except Exception:
-            pass
-        
-        fallback = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).first()
-        if not fallback:
-            raise Exception("No hay claves de API disponibles.")
-        return fallback.key
+        """
+        Returns the active key string (single-key policy, S034).
+        ---
+        Devuelve la clave activa (política de clave única, S034).
+        """
+        api_key = get_active_api_key()
+        if not api_key:
+            raise Exception("No hay clave de API activa.")
+        return api_key.key
 
     @classmethod
     def extract_text_from_file(cls, file_obj, file_extension: str) -> str:

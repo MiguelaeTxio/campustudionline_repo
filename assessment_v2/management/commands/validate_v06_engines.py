@@ -22,7 +22,6 @@ from assessment_v2.models.main import Exam, ExamSection
 from assessment_v2.services.engine.logic import AcademicDeductor
 from users.models import CustomUser
 from contents.models import ContentCopy, ContentMaterial
-from orchestrator.models import AutomationSettings, ApiKey
 
 # Silenciar logs de librerías externas para legibilidad en Android
 # Silence external library logs for Android readability
@@ -96,30 +95,6 @@ class Command(BaseCommand):
         for arch, subs in CERTIFIED_SUB_ARCHETYPES.items()
         for sub in subs
     }
-
-    def rotate_api_key(self):
-        """
-        Rotates to the next available non-quarantined API key.
-        Returns True if rotation was successful, False if no keys are available.
-        ---
-        Rota a la siguiente clave API disponible no en cuarentena.
-        Devuelve True si la rotación fue exitosa, False si no hay claves disponibles.
-        """
-        settings = AutomationSettings.load()
-        current_key = settings.active_api_key
-        next_key = ApiKey.objects.filter(
-            is_enabled=True, is_quarantined=False
-        ).exclude(
-            id=current_key.id if current_key else None
-        ).first()
-        if next_key:
-            settings.active_api_key = next_key
-            settings.save()
-            self.stdout.write(self.style.WARNING(
-                f"      [ROTACIÓN] Usando nueva llave: {next_key.name}"
-            ))
-            return True
-        return False
 
     def _find_subject_for_sub_archetype(self, sub_arch, arch):
         """

@@ -9,7 +9,6 @@ import re
 import wave
 import io
 from datetime import datetime, timedelta
-import pytz
 
 from celery import shared_task
 from celery.exceptions import MaxRetriesExceededError, Retry
@@ -28,7 +27,8 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from google.api_core.exceptions import ResourceExhausted, DeadlineExceeded
 
-from .models import AutomationSettings, ApiKey, PendingContentTask, GeneratedContentChunk, ContentRequest
+from .models import AutomationSettings, PendingContentTask, GeneratedContentChunk, ContentRequest
+from .api_keys import get_active_api_key
 from academic_structure.models import Subject
 from users.models import CustomUser
 from contents.services.navigation_builder import refresh_user_navigation
@@ -57,7 +57,6 @@ from assessment_v2.services.tracking import TrackingService
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
-QUARANTINE_MAILBOX_FILE = os.path.join(settings.BASE_DIR, "quarantine_requests.log")
 
 # ==============================================================================
 # SECCIÓN 1: FUNCIONES AUXILIARES DEL ORQUESTADOR (PRESERVADAS)
@@ -89,42 +88,6 @@ def _send_admin_notification(title, body):
         send_mail(subject=email_subject, message=body, from_email=settings.DEFAULT_FROM_EMAIL, recipient_list=recipient_list, fail_silently=True, html_message=html_message)
     except Exception as e:
         logger.error(f"Error notificación admin: {e}")
-
-def _process_quarantine_requests():
-    if not os.path.exists(QUARANTINE_MAILBOX_FILE): return
-    try:
-        with open(QUARANTINE_MAILBOX_FILE, "r") as f:
-            key_ids = set(line.strip() for line in f if line.strip().isdigit())
-        if not key_ids:
-            os.remove(QUARANTINE_MAILBOX_FILE)
-            return
-        with transaction.atomic():
-            ApiKey.objects.filter(id__in=key_ids).update(is_quarantined=True)
-        os.remove(QUARANTINE_MAILBOX_FILE)
-    except Exception as e:
-        logger.error(f"Error procesando buzón: {e}")
-
-
-def _request_quarantine_via_mailbox(api_key):
-    """Solicita cuarentena persistente escribiendo en el buzón (thread-safe)."""
-    try:
-        with open(QUARANTINE_MAILBOX_FILE, "a") as f:
-            f.write(f"{api_key.id}\n")
-    except Exception as e:
-        logger.error(f"Error solicitando cuarentena: {e}")
-
-def _check_and_perform_daily_reset():
-    try:
-        automation_settings = AutomationSettings.load()
-        madrid_tz = pytz.timezone('Europe/Madrid')
-        now_madrid = timezone.now().astimezone(madrid_tz)
-        if automation_settings.last_quarantine_reset_date >= now_madrid.date(): return
-        if now_madrid.time() >= automation_settings.quarantine_reset_time:
-            ApiKey.objects.filter(is_quarantined=True).update(is_quarantined=False)
-            automation_settings.last_quarantine_reset_date = now_madrid.date()
-            automation_settings.save(update_fields=["last_quarantine_reset_date"])
-    except Exception as e:
-        logger.error(f"Error reset diario: {e}")
 
 def _purge_zombie_tasks():
     try:
@@ -679,31 +642,27 @@ def _restore_newlines(node):
 
 def _safe_generate_content(prompt, system_instruction=None, response_schema=None, logger_callback=None):
     """
-    [HITO 37 RESTORED] Wrapper de Rotación en Caliente (Hot-Swap).
-    Gestiona Errores 429/Cuota, Strikes y Rotación de Keys transparente.
+    Calls Gemini with the single active key; on a quota error (429) it
+    waits and retries with the same key.
+    ---
+    Llama a Gemini con la única clave activa; ante un error de cuota (429)
+    espera y reintenta con la misma clave.
+
+    [S034] Antes rotaba entre claves y las ponía en cuarentena (Hot-Swap,
+    HITO 37): retirado, ver orchestrator/api_keys.py.
     """
     while True:
-        # 1. Sincronización
-        automation_settings = AutomationSettings.load()
-        api_key = automation_settings.active_api_key
-        
-        # 2. Validación de Clave Activa
-        if not api_key or not api_key.is_enabled or api_key.is_quarantined:
-                api_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
-                if api_key:
-                    automation_settings.active_api_key = api_key
-                    automation_settings.save(update_fields=['active_api_key'])
-                else:
-                    if logger_callback: logger_callback("SIN CLAVES DISPONIBLES. Esperando 5m...", level="ERROR")
-                    time.sleep(300)
-                    continue
+        api_key = get_active_api_key()
+        if not api_key:
+            if logger_callback: logger_callback("SIN CLAVE ACTIVA. Esperando 5m...", level="ERROR")
+            time.sleep(300)
+            continue
 
         if logger_callback: logger_callback(f"Llamando a API... (Clave: {api_key.name})")
-        
+
         try:
-            # Llamada original
             success, text, key_name, usage = generate_text_content(
-                prompt, 
+                prompt,
                 system_instruction=system_instruction,
                 api_key=api_key,
                 response_schema=response_schema
@@ -712,72 +671,18 @@ def _safe_generate_content(prompt, system_instruction=None, response_schema=None
             success = False
             text = str(e)
             usage = {}
-        
+
         if success:
-            # Limpiar strikes si hubo éxito
-            if api_key.consecutive_failures > 0:
-                api_key.consecutive_failures = 0
-                api_key.save(update_fields=['consecutive_failures'])
             return True, text, api_key.name, usage
-        
-        else:
-            # 3. Gestión de Errores Estándar
-            error_str = str(text)
-            error_str_upper = error_str.upper()
-            is_quota = "429" in error_str_upper or "RESOURCE" in error_str_upper or "QUOTA" in error_str_upper
-            
-            if is_quota:
-                api_key.refresh_from_db()
-                api_key.consecutive_failures += 1
-                api_key.save(update_fields=["consecutive_failures"])
-                
-                # ROTACIÓN INMEDIATA (Hot-Swap)
 
-                
-                next_k = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).exclude(id=api_key.id).order_by('id').first()
-
-                
-                if next_k:
-
-                
-                    automation_settings.active_api_key = next_k
-
-                
-                    automation_settings.save(update_fields=['active_api_key'])
-
-                
-                    if logger_callback: logger_callback(f"ROTACIÓN INMEDIATA (429): Clave {next_k.name}")
-
-                
-                else:
-
-                
-                    if logger_callback: logger_callback("POOL AGOTADO (429). Esperando 60s...", level="ERROR")
-
-                
-                    time.sleep(60)
-
-                
-                
-
-                
-                if api_key.consecutive_failures >= 4:
-
-                
-                    api_key.is_quarantined = True
-
-                
-                    api_key.save(update_fields=["is_quarantined"])
-
-                
-                    _request_quarantine_via_mailbox(api_key)
-
-                
-                    if logger_callback: logger_callback(f"CUARENTENA: Clave {api_key.name} agotó strikes.", level="ERROR")
-                continue 
-            else:
-                # Error no relacionado con cuota (ej: 500, overload), devolvemos el error.
-                return False, text, api_key.name, {}
+        error_str_upper = str(text).upper()
+        is_quota = "429" in error_str_upper or "RESOURCE" in error_str_upper or "QUOTA" in error_str_upper
+        if is_quota:
+            if logger_callback: logger_callback("CUOTA (429). Esperando 60s y reintentando con la misma clave...", level="ERROR")
+            time.sleep(60)
+            continue
+        # Error no relacionado con cuota (ej: 500, overload), devolvemos el error.
+        return False, text, api_key.name, {}
 
 def deep_validate_json_structure(expected, received, path="root"):
     """
@@ -1132,8 +1037,6 @@ def global_orchestrator_task(self):
             pass
 
         _purge_zombie_tasks()
-        _process_quarantine_requests()
-        _check_and_perform_daily_reset()
         
         automation_settings = AutomationSettings.load()
         if not automation_settings.is_running:
@@ -1144,24 +1047,13 @@ def global_orchestrator_task(self):
                 automation_settings.save(update_fields=['last_run_status'])
             return
             
-        active_key = automation_settings.active_api_key
-        if active_key:
-            active_key.refresh_from_db()
-            
-        if not active_key or not active_key.is_enabled or active_key.is_quarantined:
-            _log_structured_event("SINCRO: Clave activa no es válida. Buscando reemplazo.", "INFO")
-            next_available_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
-            if next_available_key:
-                automation_settings.active_api_key = next_available_key
-                automation_settings.save(update_fields=['active_api_key'])
-                _log_structured_event(f"SINCRO EXITOSA: Nueva clave activa es '{next_available_key.name}'.", "INFO")
-            else:
-                status_msg = "HIBERNANDO (POOL AGOTADO): No hay claves disponibles."
-                if automation_settings.last_run_status != status_msg:
-                    _log_structured_event(status_msg, "WARNING")
-                    automation_settings.last_run_status = status_msg
-                    automation_settings.save(update_fields=['last_run_status'])
-                return
+        if not get_active_api_key():
+            status_msg = "HIBERNANDO: no hay clave activa habilitada."
+            if automation_settings.last_run_status != status_msg:
+                _log_structured_event(status_msg, "WARNING")
+                automation_settings.last_run_status = status_msg
+                automation_settings.save(update_fields=['last_run_status'])
+            return
         
         automation_settings.refresh_from_db()
 
@@ -1296,18 +1188,11 @@ def generate_full_course_task(self, task_id):
         # --- BLOQUE DE INICIALIZACIÓN Y FUSIBLE ---
         time.sleep(2)
         automation_settings = AutomationSettings.load()
-        api_key = automation_settings.active_api_key
-        
-        if not api_key or not api_key.is_enabled or api_key.is_quarantined:
-             next_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
-             if next_key:
-                 automation_settings.active_api_key = next_key
-                 automation_settings.save(update_fields=['active_api_key'])
-                 api_key = next_key
-             else:
-                 log_task_event(task_id, "HIBERNACIÓN: No hay claves disponibles al inicio.", is_error=True)
-                 time.sleep(60)
-                 raise self.retry(countdown=900)
+        api_key = get_active_api_key()
+        if not api_key:
+            log_task_event(task_id, "HIBERNACIÓN: no hay clave activa al inicio.", is_error=True)
+            time.sleep(60)
+            raise self.retry(countdown=900)
 
         task = PendingContentTask.objects.select_related('subject__academic_year__degree__branch__university', 'subject__content_hash_family').get(id=task_id)
         
@@ -1350,16 +1235,11 @@ def generate_full_course_task(self, task_id):
                     return
 
                 automation_settings = AutomationSettings.load()
-                api_key = automation_settings.active_api_key
-                if not api_key or not api_key.is_enabled or api_key.is_quarantined:
-                     api_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
-                     if api_key:
-                         automation_settings.active_api_key = api_key
-                         automation_settings.save(update_fields=['active_api_key'])
-                     else:
-                         log_task_event(task_id, "SIN CLAVES (INIT). Esperando...", is_error=True)
-                         time.sleep(300)
-                         continue
+                api_key = get_active_api_key()
+                if not api_key:
+                    log_task_event(task_id, "SIN CLAVE ACTIVA. Esperando...", is_error=True)
+                    time.sleep(300)
+                    continue
 
                 course_title = task.course_title or (task.subject.name if task.subject else "Curso sin título")
                 if task.subject:
@@ -1395,39 +1275,9 @@ def generate_full_course_task(self, task_id):
                         continue
 
                     if is_quota:
-                        api_key.refresh_from_db()
-                        api_key.consecutive_failures += 1
-                        api_key.save(update_fields=["consecutive_failures"])
-                        # ROTACIÓN INMEDIATA (Hot-Swap)
-
-                        next_k = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).exclude(id=api_key.id).order_by('id').first()
-
-                        if next_k:
-
-                            automation_settings.active_api_key = next_k
-
-                            automation_settings.save(update_fields=['active_api_key'])
-
-                            log_task_event(task_id, f"ROTACIÓN INMEDIATA (429): Nueva clave {next_k.name}.")
-
-                        else:
-
-                            log_task_event(task_id, "POOL AGOTADO (429). Esperando 60s...", is_error=True)
-
-                            time.sleep(60)
-
-                        
-
-                        if api_key.consecutive_failures >= 4:
-
-                            api_key.is_quarantined = True
-
-                            api_key.save(update_fields=["is_quarantined"])
-
-                            _request_quarantine_via_mailbox(api_key)
-
-                            log_task_event(task_id, f"CUARENTENA: Clave {api_key.name} agotó strikes.", is_error=True)
-                        continue 
+                        log_task_event(task_id, "CUOTA (429). Esperando 60s y reintentando con la misma clave...", is_error=True)
+                        time.sleep(60)
+                        continue
                     else:
                         log_task_event(task_id, f"ERROR INIT NO-CUOTA: {error_str}. Reintentando en 30s...", is_error=True)
                         time.sleep(30)
@@ -1456,32 +1306,14 @@ def generate_full_course_task(self, task_id):
                         continue
 
                     if is_quota:
-                        api_key.refresh_from_db()
-                        api_key.consecutive_failures += 1
-                        api_key.save(update_fields=["consecutive_failures"])
-                        if api_key.consecutive_failures >= 4:
-                            api_key.is_quarantined = True
-                            api_key.save(update_fields=["is_quarantined"])
-                            _request_quarantine_via_mailbox(api_key)
-                            next_k = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).exclude(id=api_key.id).first()
-                            if next_k:
-                                automation_settings.active_api_key = next_k
-                                automation_settings.save(update_fields=['active_api_key'])
-                                log_task_event(task_id, f"ROTACIÓN (INIT): Nueva clave {next_k.name}.")
-                            else:
-                                time.sleep(60)
-                        else:
-                            log_task_event(task_id, f"STRIKE INIT {api_key.consecutive_failures}/4. Esperando 60s...", is_error=True)
-                            time.sleep(60)
-                        continue 
+                        log_task_event(task_id, "CUOTA ESQUEMA (429). Esperando 60s y reintentando con la misma clave...", is_error=True)
+                        time.sleep(60)
+                        continue
                     else:
                         log_task_event(task_id, f"ERROR INIT ESQUEMA NO-CUOTA: {error_str}. Reintentando en 30s...", is_error=True)
                         time.sleep(30)
                         continue
                 
-                if api_key.consecutive_failures > 0:
-                    api_key.consecutive_failures = 0
-                    api_key.save(update_fields=['consecutive_failures'])
 
                 master_schema_md = schema_or_error
                 section_count = len(_parse_master_schema(master_schema_md))
@@ -1515,17 +1347,11 @@ def generate_full_course_task(self, task_id):
                     return
 
                 automation_settings = AutomationSettings.load()
-                api_key = automation_settings.active_api_key
-                
-                if not api_key or not api_key.is_enabled or api_key.is_quarantined:
-                     api_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
-                     if api_key:
-                         automation_settings.active_api_key = api_key
-                         automation_settings.save(update_fields=['active_api_key'])
-                     else:
-                         log_task_event(task_id, "SIN CLAVES. Esperando...", is_error=True)
-                         time.sleep(300)
-                         continue
+                api_key = get_active_api_key()
+                if not api_key:
+                    log_task_event(task_id, "SIN CLAVE ACTIVA. Esperando...", is_error=True)
+                    time.sleep(300)
+                    continue
 
                 academic_context = task.structured_content.get("academic_context", "")
                 initial_prompt = generate_atomic_content_prompt(
@@ -1548,10 +1374,6 @@ def generate_full_course_task(self, task_id):
                     GeneratedContentChunk.objects.create(task=task, order=order, content=content_text, ai_sources=sources_text)
                     log_task_event(task_id, f"Sección {order} guardada OK.")
                     
-                    if api_key.consecutive_failures > 0:
-                        log_task_event(task_id, f"CLAVE RECUPERADA: {api_key.name} (Reset contador).")
-                        api_key.consecutive_failures = 0
-                        api_key.save(update_fields=['consecutive_failures'])
                     
                     time.sleep(5)
                     break 
@@ -1569,40 +1391,8 @@ def generate_full_course_task(self, task_id):
                         continue
 
                     if is_quota:
-                        api_key.refresh_from_db()
-                        api_key.consecutive_failures += 1
-                        api_key.save(update_fields=["consecutive_failures"])
-                        fails = api_key.consecutive_failures
-
-                        # ROTACIÓN INMEDIATA CHUNK
-
-                        next_k = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).exclude(id=api_key.id).order_by('id').first()
-
-                        if next_k:
-
-                            automation_settings.active_api_key = next_k
-
-                            automation_settings.save(update_fields=['active_api_key'])
-
-                            log_task_event(task_id, f"ROTACIÓN INMEDIATA CHUNK (429): Nueva clave {next_k.name}.")
-
-                        else:
-
-                            log_task_event(task_id, "POOL AGOTADO CHUNK (429). Esperando 60s...", is_error=True)
-
-                            time.sleep(60)
-
-                        
-
-                        if fails >= 4:
-
-                            api_key.is_quarantined = True
-
-                            api_key.save(update_fields=["is_quarantined"])
-
-                            _request_quarantine_via_mailbox(api_key)
-
-                            log_task_event(task_id, f"CUARENTENA CHUNK: Clave {api_key.name} agotada.", is_error=True)
+                        log_task_event(task_id, "CUOTA CHUNK (429). Esperando 60s y reintentando con la misma clave...", is_error=True)
+                        time.sleep(60)
                     else:
                         log_task_event(task_id, f"ERROR CHUNK NO-CUOTA: {error_str}. Reintentando en 30s.", is_error=True)
                         time.sleep(30)
@@ -2222,9 +2012,9 @@ def refine_pending_ai_items_task(self, submission_id):
     responses = submission.student_responses.get('responses', {}) \
         if isinstance(submission.student_responses, dict) else {}
 
-    api_key = ApiKey.objects.filter(is_enabled=True, is_quarantined=False).order_by('id').first()
+    api_key = get_active_api_key()
     if not api_key:
-        logger.warning(f"refine_pending_ai_items_task: sin claves disponibles, reintentando submission {submission_id}.")
+        logger.warning(f"refine_pending_ai_items_task: sin clave activa, reintentando submission {submission_id}.")
         raise self.retry(countdown=600)
 
     any_refined = False
