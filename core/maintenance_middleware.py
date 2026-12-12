@@ -23,10 +23,18 @@ class MaintenanceModeMiddleware:
 
         # --- MAINTENANCE LOGIC (SIMPLIFIED AND FINAL VERSION) ---
 
-        # RULE 1: THE ADMIN LOGIN PAGE IS ALWAYS ACCESSIBLE
+        # RULE 1: THE LOGIN PAGES (ADMIN AND NORMAL) AND LOGOUT ARE ALWAYS
+        # ACCESSIBLE, so staff can sign in; a non-staff user who signs in
+        # still gets the maintenance page on every other URL.
+        # ---
+        # REGLA 1: las páginas de login (admin y normal) y el logout son
+        # siempre accesibles, para que el staff pueda entrar; quien no sea
+        # staff y entre sigue viendo el aviso en cualquier otra URL.
+        # [S034] Antes solo pasaba el login del admin: con la plataforma
+        # restringida, Miguel Ángel no podía entrar por el login normal.
         try:
-            admin_login_url = reverse("admin:login")
-            if request.path_info == admin_login_url:
+            open_urls = {reverse("admin:login"), reverse("login"), reverse("logout")}
+            if request.path_info in open_urls:
                 return self.get_response(request)
         except Exception:
             pass  # Continue if there is an error resolving the URL
