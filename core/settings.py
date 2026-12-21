@@ -218,6 +218,8 @@ INSTALLED_APPS = [
     "translation_room.apps.TranslationRoomConfig",
     "media_library.apps.MediaLibraryConfig",
     "assessment_v2.apps.AssessmentV2Config",
+    # miA2F (app Android): clasificaciones de los juegos (miA2F S8).
+    "mia2f_ranking.apps.Mia2fRankingConfig",
 ]
 
 AUTH_USER_MODEL = "users.CustomUser"

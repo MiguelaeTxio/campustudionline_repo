@@ -68,6 +68,7 @@ sección 5), aunque sea distinto del de la tarea inicial.
 | H37 | Migración a Gemini 3 Flash y Estandarización de SDK | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V37.md` |
 | H38 | Adquisición y Licenciamiento de Imágenes para Evaluaciones | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V38.md` |
 | H39 | Motor de Refinamiento por IA para Ítems PENDING_AI_ANALYSIS | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V39.md` |
+| H40 | Servicio de Clasificaciones de la App miA2F | `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V40.md` |
 
 Todos los anexos viven en `DOCS/MAINS/ATTACHEDS/`. Numeración con
 huecos (H09, H15, H16, H17 no existen) heredada del proyecto
@@ -159,7 +160,7 @@ de sesión:
 1. Añadir el hito a la tabla de anexos y su descripción en
    `CAMPUSTUDIONLINE_MASTER_DOCUMENT.md`.
 2. Añadirlo a la tabla de la sección 2 de este archivo (número
-   correlativo siguiente al último existente, H39).
+   correlativo siguiente al último existente, H40).
 3. Crear el anexo en `DOCS/MAINS/ATTACHEDS/` con objetivo, contexto
    técnico y hoja de ruta ejecutable de forma autónoma.
 4. Un commit `docs:` con los tres archivos, con `git pull --rebase`

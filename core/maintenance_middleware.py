@@ -21,6 +21,11 @@ class MaintenanceModeMiddleware:
         if not is_maintenance_mode:
             return self.get_response(request)
 
+        # La API de miA2F (app Android) no depende de la web: sigue
+        # abierta durante el mantenimiento (miA2F S8, H16).
+        if request.path_info.startswith("/mia2f/api/"):
+            return self.get_response(request)
+
         # --- MAINTENANCE LOGIC (SIMPLIFIED AND FINAL VERSION) ---
 
         # RULE 1: THE LOGIN PAGES (ADMIN AND NORMAL) AND LOGOUT ARE ALWAYS

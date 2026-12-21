@@ -51,6 +51,8 @@ urlpatterns = [
     path("admin/assessment_v2/management/", include(("assessment_v2.admin_urls", "assessment_admin"), namespace="assessment_admin")),
     path("admin/contents/", include("contents.admin_urls", namespace="contents_admin")),
     path("admin/", admin.site.urls),
+    # miA2F (app Android): API de clasificaciones (miA2F S8, H16).
+    path("mia2f/", include("mia2f_ranking.urls")),
     path("", user_views.home_view, name="home"),
     path("robots.txt", user_views.robots_txt, name="robots_txt"),
     

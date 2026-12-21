@@ -39,6 +39,9 @@ Los archivos de log de la aplicación en producción se encuentran en las siguie
 *   **Repositorio Remoto:** De acuerdo con la convención de la plataforma, el nombre canónico del repositorio para este proyecto es `campustudionline_repo`.
 ---
 ## 3. Hoja de Ruta Estratégica Consolidada
+### Hito 40: Servicio de Clasificaciones de la App miA2F
+(Ver anexo `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V40.md`)
+
 ### Hito 39: Motor de Refinamiento por IA para Ítems PENDING_AI_ANALYSIS
 (Ver anexo `CAMPUSTUDIONLINE_ATTACHED_MILESTONE_V39.md`)
 

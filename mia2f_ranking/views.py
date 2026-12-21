@@ -1,0 +1,206 @@
+# /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/mia2f_ranking/views.py
+"""
+JSON API of the miA2F leaderboards (miA2F S8, H16).
+---
+API JSON de las clasificaciones de miA2F (miA2F S8, H16).
+
+POST /mia2f/api/register/ {player_id, alias, signature | qr}
+     -> {token, group}
+POST /mia2f/api/scores/   {player_id, token, scores: {game: score}}
+     -> {saved}
+GET  /mia2f/api/ranking/?game=..&scope=group|all&player_id=..
+     -> {top: [{position, alias, score, me}], me: {position, score}}
+"""
+import hashlib
+import json
+import logging
+import re
+import secrets
+import unicodedata
+
+from django.db import transaction
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
+from . import credentials
+from .models import Player, Score
+
+logger = logging.getLogger(__name__)
+
+ALIAS_PATTERN = re.compile(r"^[\w .-]{3,20}$", re.UNICODE)
+PLAYER_ID_PATTERN = re.compile(r"^[0-9a-fA-F-]{16,64}$")
+GAME_PATTERN = re.compile(r"^[\w:.-]{1,80}$")
+MAX_SCORE = 10_000_000
+MAX_GAMES_PER_REQUEST = 100
+TOP_SIZE = 10
+
+
+def _error(message, status=400):
+    return JsonResponse({"error": message}, status=status)
+
+
+def _json(request):
+    try:
+        return json.loads(request.body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return None
+
+
+def _hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def _alias_key(alias):
+    """Case- and accent-insensitive key, so «Ana» and «ána» clash."""
+    plain = unicodedata.normalize("NFKD", alias.strip().casefold())
+    return "".join(c for c in plain if not unicodedata.combining(c))[:20]
+
+
+def _player(data):
+    """The player of a signed-in request, or None."""
+    player_id = str(data.get("player_id", ""))
+    token = str(data.get("token", ""))
+    if not player_id or not token:
+        return None
+    player = Player.objects.filter(player_id=player_id).first()
+    if player is None or not secrets.compare_digest(
+        player.token_hash, _hash(token)
+    ):
+        return None
+    return player
+
+
+@csrf_exempt
+@require_POST
+def register(request):
+    """
+    Signs a miA2F install in (or renames it) after checking its proof.
+    ---
+    Da de alta una instalación de miA2F (o le cambia el alias) tras
+    comprobar su prueba.
+    """
+    data = _json(request)
+    if not isinstance(data, dict):
+        return _error("Petición no válida.")
+    player_id = str(data.get("player_id", ""))
+    alias = str(data.get("alias", "")).strip()
+    if not PLAYER_ID_PATTERN.match(player_id):
+        return _error("Instalación no válida.")
+    if not ALIAS_PATTERN.match(alias):
+        return _error(
+            "El alias debe tener de 3 a 20 letras, números, espacios, "
+            "puntos o guiones."
+        )
+    if data.get("signature"):
+        proof = credentials.check_total(player_id, str(data["signature"]))
+    else:
+        proof = credentials.check_qr(str(data.get("qr", "")))
+    if proof is None:
+        return _error("No se ha podido comprobar el acceso.", status=403)
+    tier, group = proof
+    key = _alias_key(alias)
+    taken = Player.objects.filter(alias_key=key).exclude(
+        player_id=player_id
+    ).exists()
+    if taken:
+        return _error("Ese alias ya lo usa otra persona.", status=409)
+    token = secrets.token_urlsafe(32)
+    with transaction.atomic():
+        Player.objects.update_or_create(
+            player_id=player_id,
+            defaults={
+                "alias": alias,
+                "alias_key": key,
+                "group": group,
+                "tier": tier,
+                "token_hash": _hash(token),
+            },
+        )
+    logger.info("miA2F: alta de «%s» (%s, %s)", alias, tier, group)
+    return JsonResponse({"token": token, "group": group, "alias": alias})
+
+
+@csrf_exempt
+@require_POST
+def scores(request):
+    """
+    Saves the player's best scores (keeps the highest of each game).
+    ---
+    Guarda los mejores récords del jugador (se queda con el más alto de
+    cada juego).
+    """
+    data = _json(request)
+    if not isinstance(data, dict):
+        return _error("Petición no válida.")
+    player = _player(data)
+    if player is None:
+        return _error("Sin alta en las clasificaciones.", status=403)
+    entries = data.get("scores")
+    if not isinstance(entries, dict) or len(entries) > MAX_GAMES_PER_REQUEST:
+        return _error("Récords no válidos.")
+    saved = 0
+    with transaction.atomic():
+        for game, value in entries.items():
+            if not GAME_PATTERN.match(str(game)) or not isinstance(
+                value, int
+            ) or not 0 < value <= MAX_SCORE:
+                continue
+            score, created = Score.objects.get_or_create(
+                player=player, game=game, defaults={"score": value}
+            )
+            if created:
+                saved += 1
+            elif value > score.score:
+                score.score = value
+                score.save(update_fields=["score", "updated_at"])
+                saved += 1
+        player.save(update_fields=["updated_at"])
+    return JsonResponse({"saved": saved})
+
+
+@require_GET
+def ranking(request):
+    """
+    Top of a game, for the player's group or for everybody, with the
+    player's own position.
+    ---
+    Cabeza de la clasificación de un juego, de su grupo o de todos, con
+    el puesto del propio jugador.
+    """
+    game = request.GET.get("game", "")
+    if not GAME_PATTERN.match(game):
+        return _error("Juego no válido.")
+    player = Player.objects.filter(
+        player_id=request.GET.get("player_id", "")
+    ).first()
+    scope = request.GET.get("scope", "group")
+    rows = Score.objects.filter(game=game).select_related("player")
+    if scope == "group" and player is not None:
+        rows = rows.filter(player__group=player.group)
+    rows = rows.order_by("-score", "updated_at")
+    top = [
+        {
+            "position": index,
+            "alias": row.player.alias,
+            "score": row.score,
+            "me": player is not None and row.player_id == player.id,
+        }
+        for index, row in enumerate(rows[:TOP_SIZE], start=1)
+    ]
+    me = None
+    if player is not None:
+        mine = rows.filter(player=player).first()
+        if mine is not None:
+            ahead = rows.filter(score__gt=mine.score).count() + rows.filter(
+                score=mine.score, updated_at__lt=mine.updated_at
+            ).count()
+            me = {"position": ahead + 1, "score": mine.score}
+    return JsonResponse({
+        "game": game,
+        "scope": scope,
+        "group": player.group if player else None,
+        "total": rows.count(),
+        "top": top,
+        "me": me,
+    })
