@@ -62,3 +62,73 @@ class Score(models.Model):
 
     def __str__(self):
         return "%s · %s · %d" % (self.player.alias, self.game, self.score)
+
+
+class Duel(models.Model):
+    """
+    A best-of-3 duel between two players of the same group (miA2F S8):
+    same game, same questions (seed) and same units for both.
+    ---
+    Un duelo al mejor de 3 entre dos jugadores del mismo grupo (miA2F
+    S8): mismo juego, mismas preguntas (semilla) y mismas unidades para
+    los dos.
+    """
+
+    SEARCHING = "searching"
+    CHALLENGED = "challenged"
+    PLAYING = "playing"
+    FINISHED = "finished"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+    STATUSES = [
+        (SEARCHING, "buscando rival"),
+        (CHALLENGED, "reto pendiente"),
+        (PLAYING, "en juego"),
+        (FINISHED, "terminado"),
+        (CANCELLED, "cancelado"),
+        (EXPIRED, "caducado"),
+    ]
+
+    duel_id = models.CharField("id", max_length=32, unique=True)
+    group = models.CharField("grupo", max_length=40)
+    course = models.CharField("curso", max_length=60)
+    status = models.CharField("estado", max_length=12, choices=STATUSES)
+    player_a = models.ForeignKey(
+        Player, on_delete=models.CASCADE, related_name="duels_as_a",
+        verbose_name="jugador A",
+    )
+    player_b = models.ForeignKey(
+        Player, on_delete=models.CASCADE, related_name="duels_as_b",
+        null=True, blank=True, verbose_name="jugador B",
+    )
+    target = models.ForeignKey(
+        Player, on_delete=models.CASCADE, related_name="duels_targeted",
+        null=True, blank=True, verbose_name="retado",
+    )
+    a_offer = models.JSONField("juegos de A", default=dict)
+    game = models.CharField("juego", max_length=80, blank=True)
+    unit = models.PositiveSmallIntegerField("hasta la unidad", default=1)
+    seed = models.BigIntegerField("semilla", default=0)
+    rounds = models.JSONField("rondas", default=list)
+    a_seen = models.DateTimeField("A visto", null=True, blank=True)
+    b_seen = models.DateTimeField("B visto", null=True, blank=True)
+    winner = models.ForeignKey(
+        Player, on_delete=models.SET_NULL, related_name="duels_won",
+        null=True, blank=True, verbose_name="ganador",
+    )
+    result = models.CharField("final", max_length=20, blank=True)
+    created_at = models.DateTimeField("creado", auto_now_add=True)
+    matched_at = models.DateTimeField("emparejado", null=True, blank=True)
+    finished_at = models.DateTimeField("terminado", null=True, blank=True)
+
+    class Meta:
+        verbose_name = "duelo"
+        verbose_name_plural = "duelos"
+        indexes = [
+            models.Index(fields=["status", "group", "course"],
+                         name="mia2f_duel_lookup_idx"),
+        ]
+
+    def __str__(self):
+        rival = self.player_b.alias if self.player_b else "?"
+        return "%s ⚔ %s (%s)" % (self.player_a.alias, rival, self.status)

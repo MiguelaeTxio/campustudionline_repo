@@ -32,7 +32,13 @@ otra web app, así que va como una app Django más de este proyecto
   de su curso activo): en cada juego 10, 8, 6, 5, 4, 3, 2 y 1 puntos
   por puesto más el nivel alcanzado, sumados (Miguel Ángel: «puntos por
   puesto y suma de niveles, conjuntándolo»).
-- Admin: «Clasificaciones de miA2F» (jugadores y récords).
+- Duelos (`duels.py`, modelo `Duel`): búsqueda de rival del mismo
+  grupo y curso (60 s), reto directo a un alias, juego al azar entre los
+  que los dos tienen abiertos con las unidades del menos avanzado, misma
+  semilla para las mismas preguntas, 3 rondas (gana quien llegue a 2),
+  abandono a los 2 min sin consultar el estado, y clasificación de
+  duelos del grupo. Sin websockets: la app consulta el estado.
+- Admin: «Clasificaciones de miA2F» (jugadores, récords y duelos).
 
 ## 3. Hoja de ruta
 
@@ -56,3 +62,4 @@ otra web app, así que va como una app Django más de este proyecto
 
 - 2026-12-23: `overall/` (recordman de todos los juegos, por grupo y
   general), probado en local con tres jugadores en dos grupos.
+- 2026-12-23: duelos (migración 0002), probados en local.

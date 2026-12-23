@@ -1,7 +1,7 @@
 # /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/mia2f_ranking/admin.py
 from django.contrib import admin
 
-from .models import Player, Score
+from .models import Duel, Player, Score
 
 
 @admin.register(Player)
@@ -17,3 +17,10 @@ class ScoreAdmin(admin.ModelAdmin):
     list_display = ("player", "game", "score", "updated_at")
     list_filter = ("game",)
     search_fields = ("player__alias", "game")
+
+
+@admin.register(Duel)
+class DuelAdmin(admin.ModelAdmin):
+    list_display = ("__str__", "group", "game", "status", "result",
+                    "created_at")
+    list_filter = ("status", "group")
