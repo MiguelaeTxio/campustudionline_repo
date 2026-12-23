@@ -150,7 +150,7 @@ jobs:
           # indiagnosticables. Ahora se captura el codigo HTTP y el cuerpo, se
           # imprimen, y ademas se dejan en el servidor para poder leerlos por
           # sftp como cualquier otro artefacto (ver com-file-request).
-          HTTP=$(curl -s -o /tmp/reload_body.txt -w '%{http_code}' --max-time 60 -X POST \
+          HTTP=$(curl -s -o /tmp/reload_body.txt -w '%{http_code}' --max-time 180 -X POST \
             "https://www.pythonanywhere.com/api/v0/user/MiguelAeTxio/webapps/www.campustudionline.com/reload/" \
             -H "Authorization: Token ${{ secrets.PA_API_TOKEN }}")
           echo "--- Reload: HTTP $HTTP ---"
