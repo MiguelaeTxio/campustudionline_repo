@@ -29,8 +29,9 @@ otra web app, así que va como una app Django más de este proyecto
   QR del mismo año lectivo). Clasificación por grupo y general.
 - Solo se publica el alias (puede haber alumnos menores).
 - `overall/`: clasificación conjunta de los juegos que manda la app (los
-  de su curso activo): 10, 8, 6, 5, 4, 3, 2 y 1 puntos por puesto en
-  cada juego, sumados.
+  de su curso activo): en cada juego 10, 8, 6, 5, 4, 3, 2 y 1 puntos
+  por puesto más el nivel alcanzado, sumados (Miguel Ángel: «puntos por
+  puesto y suma de niveles, conjuntándolo»).
 - Admin: «Clasificaciones de miA2F» (jugadores y récords).
 
 ## 3. Hoja de ruta

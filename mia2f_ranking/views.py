@@ -11,10 +11,10 @@ POST /mia2f/api/scores/   {player_id, token, scores: {game: score}}
 GET  /mia2f/api/ranking/?game=..&scope=group|all&player_id=..
      -> {top: [{position, alias, score, me}], me: {position, score}}
 GET  /mia2f/api/overall/?games=a,b,..&scope=group|all&player_id=..
-     -> the same, with points by position in each game, and the
-        player's points per game in me.games
-        / lo mismo, con puntos por puesto en cada juego, y los puntos
-        del jugador por juego en me.games
+     -> the same, with points by position plus level in each game,
+        and the player's detail per game in me.games
+        / lo mismo, con puntos por puesto más nivel en cada juego, y el
+        detalle del jugador por juego en me.games
 """
 import hashlib
 import json
@@ -39,9 +39,12 @@ GAME_PATTERN = re.compile(r"^[\w:.-]{1,80}$")
 MAX_SCORE = 10_000_000
 MAX_GAMES_PER_REQUEST = 100
 TOP_SIZE = 10
-# Puntos por puesto en cada juego, como en la Fórmula 1 (Miguel Ángel,
-# miA2F S8): 1.º 10, 2.º 8, 3.º 6, luego 5, 4, 3, 2 y 1.
+# Recordman de todos los juegos (Miguel Ángel, miA2F S8): «puntos por
+# puesto y suma de niveles, conjuntándolo». En cada juego, puntos por
+# puesto como en la Fórmula 1 (1.º 10, 2.º 8, 3.º 6, luego 5, 4, 3, 2 y
+# 1) más el nivel alcanzado (puntuación // SCORE_PER_LEVEL).
 POSITION_POINTS = [10, 8, 6, 5, 4, 3, 2, 1]
+SCORE_PER_LEVEL = 10_000
 MAX_OVERALL_GAMES = 100
 
 
@@ -219,12 +222,12 @@ def ranking(request):
 def overall(request):
     """
     Overall leaderboard of several games (those of one course): each
-    game gives points by position (POSITION_POINTS) and they add up.
-    Ties in points go to the earliest record.
+    game gives points by position (POSITION_POINTS) plus the level
+    reached, and they add up. Ties go to the earliest record.
     ---
     Clasificación conjunta de varios juegos (los de un curso): cada
-    juego da puntos por puesto (POSITION_POINTS) y se suman. Los empates
-    a puntos los gana quien tiene el récord más antiguo.
+    juego da puntos por puesto (POSITION_POINTS) más el nivel alcanzado,
+    y se suman. Los empates los gana quien tiene el récord más antiguo.
     """
     games = [
         g for g in request.GET.get("games", "").split(",")
@@ -247,10 +250,17 @@ def overall(request):
     first_at = {}
     aliases = {}
     for game, ordered in by_game.items():
-        for index, row in enumerate(ordered[:len(POSITION_POINTS)]):
-            gained = POSITION_POINTS[index]
+        for index, row in enumerate(ordered):
+            position = (
+                POSITION_POINTS[index] if index < len(POSITION_POINTS) else 0
+            )
+            level = row.score // SCORE_PER_LEVEL
+            gained = position + level
             points[row.player_id] = points.get(row.player_id, 0) + gained
-            detail.setdefault(row.player_id, {})[game] = gained
+            detail.setdefault(row.player_id, {})[game] = {
+                "position": position,
+                "level": level,
+            }
             aliases[row.player_id] = row.player.alias
             seen = first_at.get(row.player_id)
             if seen is None or row.updated_at < seen:
