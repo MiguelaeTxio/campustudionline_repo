@@ -10,6 +10,11 @@ POST /mia2f/api/scores/   {player_id, token, scores: {game: score}}
      -> {saved}
 GET  /mia2f/api/ranking/?game=..&scope=group|all&player_id=..
      -> {top: [{position, alias, score, me}], me: {position, score}}
+GET  /mia2f/api/overall/?games=a,b,..&scope=group|all&player_id=..
+     -> the same, with points by position in each game, and the
+        player's points per game in me.games
+        / lo mismo, con puntos por puesto en cada juego, y los puntos
+        del jugador por juego en me.games
 """
 import hashlib
 import json
@@ -34,6 +39,10 @@ GAME_PATTERN = re.compile(r"^[\w:.-]{1,80}$")
 MAX_SCORE = 10_000_000
 MAX_GAMES_PER_REQUEST = 100
 TOP_SIZE = 10
+# Puntos por puesto en cada juego, como en la Fórmula 1 (Miguel Ángel,
+# miA2F S8): 1.º 10, 2.º 8, 3.º 6, luego 5, 4, 3, 2 y 1.
+POSITION_POINTS = [10, 8, 6, 5, 4, 3, 2, 1]
+MAX_OVERALL_GAMES = 100
 
 
 def _error(message, status=400):
@@ -201,6 +210,73 @@ def ranking(request):
         "scope": scope,
         "group": player.group if player else None,
         "total": rows.count(),
+        "top": top,
+        "me": me,
+    })
+
+
+@require_GET
+def overall(request):
+    """
+    Overall leaderboard of several games (those of one course): each
+    game gives points by position (POSITION_POINTS) and they add up.
+    Ties in points go to the earliest record.
+    ---
+    Clasificación conjunta de varios juegos (los de un curso): cada
+    juego da puntos por puesto (POSITION_POINTS) y se suman. Los empates
+    a puntos los gana quien tiene el récord más antiguo.
+    """
+    games = [
+        g for g in request.GET.get("games", "").split(",")
+        if GAME_PATTERN.match(g)
+    ][:MAX_OVERALL_GAMES]
+    if not games:
+        return _error("Juegos no válidos.")
+    player = Player.objects.filter(
+        player_id=request.GET.get("player_id", "")
+    ).first()
+    scope = request.GET.get("scope", "group")
+    rows = Score.objects.filter(game__in=games).select_related("player")
+    if scope == "group" and player is not None:
+        rows = rows.filter(player__group=player.group)
+    by_game = {}
+    for row in rows.order_by("game", "-score", "updated_at"):
+        by_game.setdefault(row.game, []).append(row)
+    points = {}
+    detail = {}
+    first_at = {}
+    aliases = {}
+    for game, ordered in by_game.items():
+        for index, row in enumerate(ordered[:len(POSITION_POINTS)]):
+            gained = POSITION_POINTS[index]
+            points[row.player_id] = points.get(row.player_id, 0) + gained
+            detail.setdefault(row.player_id, {})[game] = gained
+            aliases[row.player_id] = row.player.alias
+            seen = first_at.get(row.player_id)
+            if seen is None or row.updated_at < seen:
+                first_at[row.player_id] = row.updated_at
+    order = sorted(points, key=lambda pid: (-points[pid], first_at[pid]))
+    top = [
+        {
+            "position": index,
+            "alias": aliases[pid],
+            "score": points[pid],
+            "me": player is not None and pid == player.id,
+        }
+        for index, pid in enumerate(order[:TOP_SIZE], start=1)
+    ]
+    me = None
+    if player is not None and player.id in points:
+        me = {
+            "position": order.index(player.id) + 1,
+            "score": points[player.id],
+            "games": detail.get(player.id, {}),
+        }
+    return JsonResponse({
+        "game": "overall",
+        "scope": scope,
+        "group": player.group if player else None,
+        "total": len(order),
         "top": top,
         "me": me,
     })

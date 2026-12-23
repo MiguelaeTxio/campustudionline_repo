@@ -9,4 +9,5 @@ urlpatterns = [
     path("api/register/", views.register, name="register"),
     path("api/scores/", views.scores, name="scores"),
     path("api/ranking/", views.ranking, name="ranking"),
+    path("api/overall/", views.overall, name="overall"),
 ]
