@@ -1,4 +1,4 @@
 remote_path=/home/MiguelAeTxio/PROJECTS/CampuStudiOnline/logs/django.log
 tail_lines=0
-grep=mia2f_ranking
-nonce=s035-push-5
+grep=miA2F
+nonce=s035-push-6
