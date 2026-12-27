@@ -1,4 +1,4 @@
 remote_path=/var/log/www.campustudionline.com.access.log
 tail_lines=0
-grep=push-token
-nonce=s035-push-3
+grep=duel/challenge
+nonce=s035-push-4
