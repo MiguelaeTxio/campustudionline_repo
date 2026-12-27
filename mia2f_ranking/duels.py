@@ -31,7 +31,6 @@ offer = {course, reached, games: {game_id: unit where it opens}}
 """
 import datetime
 import random
-import threading
 import re
 import uuid
 
@@ -89,18 +88,18 @@ def _common(offer_a, offer_b):
 
 def _push(player, kind, title, text):
     """
-    Sends a push notice after the commit, in the background, so the
-    request never waits for Firebase.
+    Sends a push notice right after the commit. PythonAnywhere web apps
+    do not run threads, so it goes inline (Firebase answers in well
+    under a second; push.TIMEOUT_SECONDS caps it).
     ---
-    Manda un aviso push tras el commit, en segundo plano, para que la
-    petición nunca espere a Firebase.
+    Manda un aviso push justo tras el commit. Las web apps de
+    PythonAnywhere no ejecutan hilos, así que va en línea (Firebase
+    responde en mucho menos de un segundo; push.TIMEOUT_SECONDS lo
+    limita).
     """
-    def send():
-        threading.Thread(
-            target=push.notify, args=(player, kind, title, text),
-            daemon=True,
-        ).start()
-    transaction.on_commit(send)
+    transaction.on_commit(
+        lambda: push.notify(player, kind, title, text)
+    )
 
 
 def _push_result(duel, player):

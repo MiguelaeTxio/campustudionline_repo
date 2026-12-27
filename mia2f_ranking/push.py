@@ -41,6 +41,7 @@ def _auth():
     if _credentials is None:
         path = os.environ.get("MIA2F_FCM_CREDENTIALS", "")
         if not path or not os.path.exists(path):
+            logger.warning("miA2F push: sin clave (MIA2F_FCM_CREDENTIALS)")
             return None, None
         with open(path, encoding="utf-8") as handle:
             info = json.load(handle)
@@ -81,7 +82,9 @@ def notify(player, kind, title, text):
             # reinstalada): se olvida hasta que mande otro.
             player.push_token = ""
             player.save(update_fields=["push_token"])
-        elif response.status_code >= 300:
+        elif response.status_code < 300:
+            logger.info("miA2F push %s: enviado", kind)
+        else:
             logger.warning("miA2F push %s: %s %s", kind,
                            response.status_code, response.text[:300])
     except Exception:  # noqa: BLE001 -- un aviso nunca tumba la petición
