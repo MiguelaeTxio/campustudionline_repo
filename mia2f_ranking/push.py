@@ -12,9 +12,11 @@ repositorio, en la ruta de MIA2F_FCM_CREDENTIALS (.env). Sin ella, o
 ante cualquier error, no se envía nada y la petición sigue: un aviso
 nunca justifica que falle un duelo.
 
-Only data goes (kind, title, text): the app shows it. Titles and texts
+A notification (shown by Android itself, even with the app closed)
+plus data (kind, title, text) for when the app is in front. Titles and texts
 carry aliases and scores, never personal data.
-/ Solo van datos (kind, título, texto): la app los muestra. Títulos y
+/ Notificación (la muestra Android aunque la app esté cerrada) más
+datos (kind, título, texto) para cuando la app está delante. Títulos y
 textos llevan alias y puntuaciones, nunca datos personales.
 """
 import json
@@ -71,8 +73,21 @@ def notify(player, kind, title, text):
             headers={"Authorization": "Bearer %s" % bearer},
             json={"message": {
                 "token": player.push_token,
+                # Con notificación: el propio Android la muestra aunque
+                # la app esté cerrada; los datos sirven con la app
+                # delante.
+                "notification": {"title": title, "body": text},
                 "data": {"kind": kind, "title": title, "text": text},
-                "android": {"priority": "high", "ttl": "300s"},
+                "android": {
+                    "priority": "high",
+                    "ttl": "300s",
+                    "notification": {
+                        "channel_id": "duels",
+                        "tag": "mia2f_%s" % (
+                            "challenge" if kind == "challenge" else "duel"
+                        ),
+                    },
+                },
             }},
             timeout=TIMEOUT_SECONDS,
         )
