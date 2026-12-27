@@ -1,3 +1,4 @@
 remote_path=/var/log/www.campustudionline.com.access.log
-tail_lines=4000
-nonce=s035-push-1
+tail_lines=0
+grep=/mia2f/api/
+nonce=s035-push-2

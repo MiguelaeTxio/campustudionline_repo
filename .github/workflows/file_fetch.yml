@@ -72,10 +72,17 @@ jobs:
             RP=$(grep -E '^remote_path=' .github/relay/request.txt | head -1 | cut -d= -f2-)
             TL=$(grep -E '^tail_lines=' .github/relay/request.txt | head -1 | cut -d= -f2-)
             TL="${TL:-0}"
+            GR=$(grep -E '^grep=' .github/relay/request.txt | head -1 | cut -d= -f2-)
           fi
+          # Filtro opcional (S035): solo las líneas que contienen GR, para
+          # no traer megas de log. Texto literal y caracteres seguros.
+          case "$GR" in *[!A-Za-z0-9/_.-]*)
+            echo "::error title=file_fetch::grep con caracteres no permitidos"; exit 1;;
+          esac
           # Solo SWAP y logs: nunca código, .env ni credenciales.
           case "$RP" in
             /home/MiguelAeTxio/SWAP/*|/var/log/*) ;;
+            /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/logs/*.log) ;;
             *) echo "::error title=file_fetch::ruta no permitida: $RP"; exit 1;;
           esac
           case "$RP" in *..*|*\'*|*\"*|*\ *|*\;*|*\$*|*\`*)
@@ -86,6 +93,7 @@ jobs:
           esac
           echo "remote_path=$RP" >> "$GITHUB_OUTPUT"
           echo "tail_lines=$TL" >> "$GITHUB_OUTPUT"
+          echo "grep=$GR" >> "$GITHUB_OUTPUT"
           echo "Petición: $RP (tail_lines=$TL)"
 
       - name: Preparar clave SSH
@@ -99,12 +107,13 @@ jobs:
         env:
           REMOTE_PATH: ${{ steps.req.outputs.remote_path }}
           TAIL_LINES: ${{ steps.req.outputs.tail_lines }}
+          GREP_TEXT: ${{ steps.req.outputs.grep }}
         run: |
           set +e
           DRIVE_NAME="$(basename "$REMOTE_PATH")_${{ github.run_id }}"
           TMP="/home/MiguelAeTxio/SWAP/csol_fetch_${{ github.run_id }}.txt"
           ssh -i ~/.ssh/pa_key MiguelAeTxio@ssh.pythonanywhere.com \
-            "set -e; test -f '$REMOTE_PATH'; cd '${{ env.EB_ROOT }}'; source '${{ env.EB_VENV }}/bin/activate'; export PYTHONPATH='${{ env.EB_ROOT }}'; TARGET='$REMOTE_PATH'; if [ '$TAIL_LINES' != '0' ]; then TARGET='$TMP'; tail -n '$TAIL_LINES' '$REMOTE_PATH' > \"\$TARGET\"; fi; python -m dotenv run python3 .github/scripts/drive_upload.py \"\$TARGET\" '$DRIVE_NAME' '${{ env.DRIVE_FOLDER_ID }}'; rm -f '$TMP'" \
+            "set -e; test -f '$REMOTE_PATH'; cd '${{ env.EB_ROOT }}'; source '${{ env.EB_VENV }}/bin/activate'; export PYTHONPATH='${{ env.EB_ROOT }}'; TARGET='$REMOTE_PATH'; if [ '$TAIL_LINES' != '0' ]; then TARGET='$TMP'; tail -n '$TAIL_LINES' '$REMOTE_PATH' > \"\$TARGET\"; fi; if [ -n '$GREP_TEXT' ]; then grep -F -- '$GREP_TEXT' \"\$TARGET\" > '$TMP.g' || true; mv '$TMP.g' '$TMP'; TARGET='$TMP'; fi; python -m dotenv run python3 .github/scripts/drive_upload.py \"\$TARGET\" '$DRIVE_NAME' '${{ env.DRIVE_FOLDER_ID }}'; rm -f '$TMP'" \
             > /tmp/result.txt 2>&1
           RC=$?
           grep -v -i "pythonanywhere\|^$" /tmp/result.txt | tail -20
