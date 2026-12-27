@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/scores/", views.scores, name="scores"),
     path("api/ranking/", views.ranking, name="ranking"),
     path("api/overall/", views.overall, name="overall"),
+    path("api/push-token/", views.push_token, name="push_token"),
     # Duelos (miA2F S8).
     path("api/duel/search/", duels.search, name="duel_search"),
     path("api/duel/challenge/", duels.challenge, name="duel_challenge"),

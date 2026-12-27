@@ -21,6 +21,11 @@ class Player(models.Model):
     group = models.CharField("grupo", max_length=40)
     tier = models.CharField("versión", max_length=20)
     token_hash = models.CharField("hash del token", max_length=64)
+    # Identificador de Firebase del móvil, para los avisos push (miA2F
+    # S8). Vacío sin avisos.
+    push_token = models.CharField(
+        "identificador de avisos", max_length=255, blank=True, default=""
+    )
     created_at = models.DateTimeField("alta", auto_now_add=True)
     updated_at = models.DateTimeField("última actividad", auto_now=True)
 

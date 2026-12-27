@@ -31,6 +31,7 @@ offer = {course, reached, games: {game_id: unit where it opens}}
 """
 import datetime
 import random
+import threading
 import re
 import uuid
 
@@ -41,6 +42,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from . import push
 from .models import Duel, Player
 from .views import GAME_PATTERN, MAX_SCORE, _error, _json, _player
 
@@ -85,6 +87,47 @@ def _common(offer_a, offer_b):
     return games, unit
 
 
+def _push(player, kind, title, text):
+    """
+    Sends a push notice after the commit, in the background, so the
+    request never waits for Firebase.
+    ---
+    Manda un aviso push tras el commit, en segundo plano, para que la
+    petición nunca espere a Firebase.
+    """
+    def send():
+        threading.Thread(
+            target=push.notify, args=(player, kind, title, text),
+            daemon=True,
+        ).start()
+    transaction.on_commit(send)
+
+
+def _push_result(duel, player):
+    """Notice of the final result for one of the two players."""
+    if duel.status != Duel.FINISHED or player is None:
+        return
+    is_a = duel.player_a_id == player.id
+    rival = duel.player_b if is_a else duel.player_a
+    wins_a, wins_b = _wins(duel.rounds)
+    mine, theirs = (wins_a, wins_b) if is_a else (wins_b, wins_a)
+    if duel.result in ("abandon_a", "abandon_b"):
+        won = duel.winner_id == player.id
+        title = "⚔️ Duelo ganado" if won else "⚔️ Duelo perdido"
+        text = ("%s ha abandonado: ganas el duelo." % rival.alias if won
+                else "Abandonaste el duelo contra %s." % rival.alias)
+    elif duel.winner_id is None:
+        title = "⚔️ Duelo empatado"
+        text = "Empate con %s (%d-%d)." % (rival.alias, mine, theirs)
+    elif duel.winner_id == player.id:
+        title = "🏆 ¡Duelo ganado!"
+        text = "Ganas a %s por %d-%d." % (rival.alias, mine, theirs)
+    else:
+        title = "⚔️ Duelo perdido"
+        text = "%s gana por %d-%d." % (rival.alias, theirs, mine)
+    _push(player, "result", title, text)
+
+
 def _start(duel, player_b, offer_b):
     """Pairs the duel with player_b; False if no common game."""
     games, unit = _common(duel.a_offer, offer_b)
@@ -101,6 +144,8 @@ def _start(duel, player_b, offer_b):
     duel.a_seen = now
     duel.b_seen = now
     duel.save()
+    _push(duel.player_a, "matched", "⚔️ ¡Duelo en marcha!",
+          "Contra %s, al mejor de 3. ¡Entra ya!" % player_b.alias)
     return True
 
 
@@ -270,6 +315,8 @@ def challenge(request):
             course=offer["course"], status=Duel.CHALLENGED, player_a=me,
             target=target, a_offer=offer, a_seen=timezone.now(),
         )
+        _push(target, "challenge", "⚔️ Te retan a un duelo",
+              "%s te reta. Tienes 60 s para aceptar." % me.alias)
     return JsonResponse(_view(duel, me))
 
 
@@ -340,8 +387,13 @@ def state(request):
             duel.a_seen = timezone.now()
         else:
             duel.b_seen = timezone.now()
+        was_playing = duel.status == Duel.PLAYING
         _check_abandon(duel, me_is_a)
         duel.save()
+        if was_playing and duel.status == Duel.FINISHED:
+            _push_result(
+                duel, duel.player_b if me_is_a else duel.player_a
+            )
     return JsonResponse(_view(duel, me))
 
 
@@ -380,6 +432,12 @@ def round_score(request):
             duel.b_seen = timezone.now()
         _settle(duel)
         duel.save()
+        rival = duel.player_b if me_is_a else duel.player_a
+        if duel.status == Duel.FINISHED:
+            _push_result(duel, rival)
+        elif rounds[current][1 - mine] is None:
+            _push(rival, "turn", "⚔️ Te toca",
+                  "%s ya ha jugado la ronda %d." % (me.alias, number))
     return JsonResponse(_view(duel, me))
 
 
@@ -398,6 +456,11 @@ def cancel(request):
             duel.status = Duel.CANCELLED
         elif duel.status == Duel.PLAYING:
             _abandon(duel, loser_is_a=duel.player_a_id == me.id)
+            _push_result(
+                duel,
+                duel.player_b if duel.player_a_id == me.id
+                else duel.player_a,
+            )
         duel.save()
     return JsonResponse(_view(duel, me))
 

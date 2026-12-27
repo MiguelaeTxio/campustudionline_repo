@@ -9,7 +9,7 @@ class PlayerAdmin(admin.ModelAdmin):
     list_display = ("alias", "group", "tier", "created_at", "updated_at")
     list_filter = ("group", "tier")
     search_fields = ("alias",)
-    exclude = ("token_hash",)
+    exclude = ("token_hash", "push_token")
 
 
 @admin.register(Score)

@@ -290,3 +290,29 @@ def overall(request):
         "top": top,
         "me": me,
     })
+
+
+@csrf_exempt
+@require_POST
+def push_token(request):
+    """
+    Saves the Firebase id of the player's phone, for push notices.
+    ---
+    Guarda el identificador de Firebase del móvil del jugador, para los
+    avisos push.
+    """
+    data = _json(request)
+    if not isinstance(data, dict):
+        return _error("Petición no válida.")
+    player = _player(data)
+    if player is None:
+        return _error("Sin alta en las clasificaciones.", status=403)
+    token = str(data.get("push_token", "")).strip()
+    if not 20 <= len(token) <= 255:
+        return _error("Identificador no válido.")
+    Player.objects.filter(push_token=token).exclude(id=player.id).update(
+        push_token=""
+    )
+    player.push_token = token
+    player.save(update_fields=["push_token", "updated_at"])
+    return JsonResponse({"saved": 1})
