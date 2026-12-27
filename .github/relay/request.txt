@@ -1,4 +1,4 @@
-remote_path=/var/log/www.campustudionline.com.access.log
+remote_path=/home/MiguelAeTxio/PROJECTS/CampuStudiOnline/logs/django.log
 tail_lines=0
-grep=duel/challenge
-nonce=s035-push-4
+grep=mia2f_ranking
+nonce=s035-push-5
