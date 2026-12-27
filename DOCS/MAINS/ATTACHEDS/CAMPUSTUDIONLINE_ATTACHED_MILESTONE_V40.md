@@ -38,6 +38,13 @@ otra web app, así que va como una app Django más de este proyecto
   semilla para las mismas preguntas, 3 rondas (gana quien llegue a 2),
   abandono a los 2 min sin consultar el estado, y clasificación de
   duelos del grupo. Sin websockets: la app consulta el estado.
+- Avisos push (`push.py`): Firebase Cloud Messaging HTTP v1 con la
+  cuenta de servicio del proyecto Firebase «miA2F», cuya ruta va en
+  `MIA2F_FCM_CREDENTIALS` (`.env`; el archivo vive en
+  `/home/MiguelAeTxio/secrets/`, nunca en el repositorio). La app
+  manda su identificador a `push-token/`; el servidor avisa de reto
+  recibido, duelo en marcha, turno, resultado y abandono, en un hilo
+  tras el commit. Sin clave, no se envía nada.
 - Admin: «Clasificaciones de miA2F» (jugadores, récords y duelos).
 
 ## 3. Hoja de ruta
