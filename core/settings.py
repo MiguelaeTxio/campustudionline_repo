@@ -160,6 +160,9 @@ CELERY_TASK_ROUTES = {
     'orchestrator.tasks.global_orchestrator_task': {'queue': 'default'},
     # [HITO 6 - S033] Limpieza ligera, sin urgencia -- cola 'default' (Pesado).
     'orchestrator.tasks.expire_untaken_assessments': {'queue': 'default'},
+    # [miA2F S8 / H40 - S035] Recordatorios de racha: ligeros y a su
+    # hora, en el worker Primario.
+    'mia2f_ranking.tasks.send_streak_reminders': {'queue': 'high_priority'},
 }
 
 # --- reCAPTCHA Configuration ---
@@ -432,6 +435,13 @@ CELERY_BEAT_SCHEDULE = {
         'task': 'orchestrator.tasks.expire_untaken_assessments',
         'schedule': crontab(minute=30),
         'options': {'queue': 'default'},
+    },
+    # [miA2F S8 / H40 - S035] Recordatorios diarios de racha (20:00,
+    # 22:30 y 9:00 de cada jugador): pasada a :00 y :30.
+    'mia2f-streak-reminders': {
+        'task': 'mia2f_ranking.tasks.send_streak_reminders',
+        'schedule': crontab(minute='0,30'),
+        'options': {'queue': 'high_priority'},
     },
 }
 # ==============================================================================

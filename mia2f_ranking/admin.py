@@ -1,7 +1,7 @@
 # /home/MiguelAeTxio/PROJECTS/CampuStudiOnline/mia2f_ranking/admin.py
 from django.contrib import admin
 
-from .models import Duel, Player, Score
+from .models import Duel, Player, Score, StreakState
 
 
 @admin.register(Player)
@@ -24,3 +24,9 @@ class DuelAdmin(admin.ModelAdmin):
     list_display = ("__str__", "group", "game", "status", "result",
                     "created_at")
     list_filter = ("status", "group")
+
+
+@admin.register(StreakState)
+class StreakStateAdmin(admin.ModelAdmin):
+    list_display = ("player", "reminders", "zone", "updated_at")
+    readonly_fields = ("active_days", "earned_days", "sent")

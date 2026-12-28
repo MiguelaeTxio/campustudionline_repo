@@ -137,3 +137,37 @@ class Duel(models.Model):
     def __str__(self):
         rival = self.player_b.alias if self.player_b else "?"
         return "%s ⚔ %s (%s)" % (self.player_a.alias, rival, self.status)
+
+
+class StreakState(models.Model):
+    """
+    Copy of a player's streak days, uploaded by the app, so the server
+    can send the daily streak reminders as push notices (miA2F S8).
+    ---
+    Copia de los días de racha de un jugador, que sube la app, para que
+    el servidor mande los recordatorios diarios de racha como avisos
+    push (miA2F S8).
+    """
+
+    player = models.OneToOneField(
+        Player, on_delete=models.CASCADE, related_name="streak",
+        verbose_name="jugador",
+    )
+    active_days = models.JSONField("días con actividad", default=list)
+    earned_days = models.JSONField(
+        "días con comodín ganado", default=list
+    )
+    reminders = models.BooleanField("avisos de racha", default=True)
+    zone = models.CharField(
+        "zona horaria", max_length=40, default="Europe/Madrid"
+    )
+    # {momento: "AAAA-MM-DD"} del último envío, para no repetir.
+    sent = models.JSONField("últimos avisos", default=dict, blank=True)
+    updated_at = models.DateTimeField("actualizada", auto_now=True)
+
+    class Meta:
+        verbose_name = "racha"
+        verbose_name_plural = "rachas"
+
+    def __str__(self):
+        return "Racha de %s" % self.player.alias

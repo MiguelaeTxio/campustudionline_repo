@@ -28,8 +28,8 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
-from . import credentials
-from .models import Player, Score
+from . import credentials, push, streak
+from .models import Player, Score, StreakState
 
 logger = logging.getLogger(__name__)
 
@@ -316,3 +316,45 @@ def push_token(request):
     player.push_token = token
     player.save(update_fields=["push_token", "updated_at"])
     return JsonResponse({"saved": 1})
+
+
+MAX_STREAK_DAYS = 2000
+
+
+@csrf_exempt
+@require_POST
+def streak_state(request):
+    """
+    Saves the player's streak days, for the daily reminders by push.
+    Answers whether the server will send them, so the app stops its
+    own reminders and they never arrive twice.
+    ---
+    Guarda los días de racha del jugador, para los recordatorios
+    diarios por push. Responde si los mandará el servidor, para que la
+    app deje los suyos y nunca lleguen dos veces.
+    """
+    data = _json(request)
+    if not isinstance(data, dict):
+        return _error("Petición no válida.")
+    player = _player(data)
+    if player is None:
+        return _error("Sin alta en las clasificaciones.", status=403)
+    days = {}
+    for key in ("active_days", "earned_days"):
+        values = data.get(key)
+        if not isinstance(values, list) or len(values) > MAX_STREAK_DAYS:
+            return _error("Días no válidos.")
+        days[key] = sorted({
+            str(value)[:10] for value in values
+            if streak.valid_day(value)
+        })
+    zone = str(data.get("zone", "Europe/Madrid"))[:40]
+    state, _ = StreakState.objects.get_or_create(player=player)
+    state.active_days = days["active_days"]
+    state.earned_days = days["earned_days"]
+    state.reminders = bool(data.get("reminders", True))
+    state.zone = zone if streak.valid_zone(zone) else "Europe/Madrid"
+    state.save()
+    return JsonResponse({
+        "push": bool(player.push_token) and push.available(),
+    })

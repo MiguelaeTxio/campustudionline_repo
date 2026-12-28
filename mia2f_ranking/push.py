@@ -37,6 +37,12 @@ _credentials = None
 _project_id = None
 
 
+def available():
+    """True if the server has the Firebase key."""
+    path = os.environ.get("MIA2F_FCM_CREDENTIALS", "")
+    return bool(path) and os.path.exists(path)
+
+
 def _auth():
     """Bearer token and project id, or (None, None) without a key."""
     global _credentials, _project_id
@@ -56,7 +62,7 @@ def _auth():
     return _credentials.token, _project_id
 
 
-def notify(player, kind, title, text):
+def notify(player, kind, title, text, channel="duels"):
     """
     Sends one notice to a player's phone, if it gave its id.
     ---
@@ -82,9 +88,10 @@ def notify(player, kind, title, text):
                     "priority": "high",
                     "ttl": "300s",
                     "notification": {
-                        "channel_id": "duels",
+                        "channel_id": channel,
                         "tag": "mia2f_%s" % (
-                            "challenge" if kind == "challenge" else "duel"
+                            kind if kind in ("challenge", "streak")
+                            else "duel"
                         ),
                     },
                 },
