@@ -45,7 +45,14 @@ otra web app, así que va como una app Django más de este proyecto
   manda su identificador a `push-token/`; el servidor avisa de reto
   recibido, duelo en marcha, turno, resultado y abandono, en un hilo
   tras el commit. Sin clave, no se envía nada.
-- Admin: «Clasificaciones de miA2F» (jugadores, récords y duelos).
+- Recordatorios de racha (`streak.py`, `StreakState`): la app sube sus
+  días de racha a `streak/`; la tarea Celery `send_streak_reminders`
+  (Beat, a :00 y :30, cola `high_priority`) avisa a las 20:00 y 22:30
+  si hoy no hay actividad y a las 9:00 del comodín gastado o la racha
+  perdida, en la zona horaria de cada jugador. La respuesta de
+  `streak/` dice a la app si deja de avisar ella.
+- Admin: «Clasificaciones de miA2F» (jugadores, récords, duelos y
+  rachas).
 
 ## 3. Hoja de ruta
 
