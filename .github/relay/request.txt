@@ -1,4 +1,4 @@
-remote_path=/var/log/www.campustudionline.com.access.log
-tail_lines=0
-grep=/mia2f/api/streak/
-nonce=s035-streak-5
+remote_path=/var/log/alwayson-log-270447.log
+tail_lines=30000
+grep=miA2F
+nonce=s035-streak-6
