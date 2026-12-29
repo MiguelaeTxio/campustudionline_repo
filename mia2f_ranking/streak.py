@@ -107,8 +107,13 @@ def message(moment, active, earned, today):
     status = compute(active, earned, today)
     active_today = today in active
     if moment == EVENING:
-        if active_today or status["current"] == 0:
+        if active_today:
             return None
+        # Recordatorio diario: sin racha también avisa, para empezar una.
+        if status["current"] == 0:
+            return ("🔥 Empieza una racha",
+                    "Hoy aún no has practicado. Una partida basta para "
+                    "empezar una racha.")
         if status["shields"] > 0:
             text = ("Hoy aún no has practicado. Si no lo haces, se "
                     "gastará un comodín 🛡️.")
@@ -183,15 +188,16 @@ def send_due(now=None):
     sent = 0
     states = StreakState.objects.select_related("player")
     for state in states:
-        _diagnose(state, now)
-        if not state.reminders or not state.player.push_token:
-            continue
         try:
             zone = zoneinfo.ZoneInfo(state.zone)
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
             zone = zoneinfo.ZoneInfo("Europe/Madrid")
         local = now.astimezone(zone)
         moment = _moment_now(local)
+        if moment is not None:
+            _diagnose(state, now)
+        if not state.reminders or not state.player.push_token:
+            continue
         today = local.date()
         if moment is None or state.sent.get(moment) == today.isoformat():
             continue
