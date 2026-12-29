@@ -147,6 +147,31 @@ def _moment_now(local):
     return None
 
 
+def _diagnose(state, now):
+    """
+    One log line per player with what decides their reminders (no
+    personal data: alias, counters and dates).
+    ---
+    Una línea de log por jugador con lo que decide sus avisos (sin
+    datos personales: alias, contadores y fechas).
+    """
+    try:
+        zone = zoneinfo.ZoneInfo(state.zone)
+    except (zoneinfo.ZoneInfoNotFoundError, ValueError):
+        zone = zoneinfo.ZoneInfo("Europe/Madrid")
+    today = now.astimezone(zone).date()
+    active = _dates(state.active_days)
+    status = compute(active, sorted(_dates(state.earned_days)), today)
+    recent = sorted(day.isoformat() for day in active)[-3:]
+    logger.info(
+        "miA2F racha diag: %s avisos=%s push=%s racha=%d comodines=%d "
+        "hoy=%s ultimos=%s enviados=%s",
+        state.player.alias, state.reminders, bool(state.player.push_token),
+        status["current"], status["shields"], today in active, recent,
+        state.sent,
+    )
+
+
 def send_due(now=None):
     """
     Sends the reminders due now, each player in their own time zone.
@@ -156,10 +181,11 @@ def send_due(now=None):
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
     sent = 0
-    states = StreakState.objects.select_related("player").filter(
-        reminders=True
-    ).exclude(player__push_token="")
+    states = StreakState.objects.select_related("player")
     for state in states:
+        _diagnose(state, now)
+        if not state.reminders or not state.player.push_token:
+            continue
         try:
             zone = zoneinfo.ZoneInfo(state.zone)
         except (zoneinfo.ZoneInfoNotFoundError, ValueError):
