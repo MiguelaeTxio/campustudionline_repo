@@ -1,4 +1,4 @@
 remote_path=/var/log/alwayson-log-270447.log
-tail_lines=4000
-grep=streak
-nonce=s035-streak-3
+tail_lines=30000
+grep=send_streak
+nonce=s035-streak-4
