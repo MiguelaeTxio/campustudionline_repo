@@ -86,7 +86,7 @@ def _common(offer_a, offer_b):
     return games, unit
 
 
-def _push(player, kind, title, text):
+def _push(player, kind, title, text, ttl=300):
     """
     Sends a push notice right after the commit. PythonAnywhere web apps
     do not run threads, so it goes inline (Firebase answers in well
@@ -98,7 +98,7 @@ def _push(player, kind, title, text):
     limita).
     """
     transaction.on_commit(
-        lambda: push.notify(player, kind, title, text)
+        lambda: push.notify(player, kind, title, text, ttl=ttl)
     )
 
 
@@ -286,7 +286,28 @@ def search(request):
             course=offer["course"], status=Duel.SEARCHING, player_a=me,
             a_offer=offer, a_seen=timezone.now(),
         )
+        _push_search(me)
     return JsonResponse(_view(duel, me))
+
+
+def _push_search(me):
+    """
+    Tells the rest of the group that someone is looking for a rival
+    (miA2F S8); only those not already in a duel. Lives as long as the
+    search, so it never arrives late.
+    ---
+    Avisa al resto del grupo de que alguien busca rival (miA2F S8);
+    solo a quien no está ya en un duelo. Dura lo que la búsqueda, así
+    que nunca llega tarde.
+    """
+    others = Player.objects.filter(group=me.group).exclude(
+        id=me.id
+    ).exclude(push_token="")
+    for player in others:
+        if _active_of(player) is None:
+            _push(player, "search", "⚔️ %s busca rival" % me.alias,
+                  "Entra en Duelos en el próximo minuto para jugar.",
+                  ttl=SEARCH_SECONDS)
 
 
 @csrf_exempt

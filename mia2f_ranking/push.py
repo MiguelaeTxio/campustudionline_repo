@@ -62,7 +62,7 @@ def _auth():
     return _credentials.token, _project_id
 
 
-def notify(player, kind, title, text, channel="duels"):
+def notify(player, kind, title, text, channel="duels", ttl=300):
     """
     Sends one notice to a player's phone, if it gave its id.
     ---
@@ -86,11 +86,11 @@ def notify(player, kind, title, text, channel="duels"):
                 "data": {"kind": kind, "title": title, "text": text},
                 "android": {
                     "priority": "high",
-                    "ttl": "300s",
+                    "ttl": "%ds" % ttl,
                     "notification": {
                         "channel_id": channel,
                         "tag": "mia2f_%s" % (
-                            kind if kind in ("challenge", "streak")
+                            kind if kind in ("challenge", "streak", "search")
                             else "duel"
                         ),
                     },
